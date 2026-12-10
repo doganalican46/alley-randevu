@@ -9,11 +9,14 @@ import {
   Plus,
   Search,
   Settings,
+  X,
   UsersRound
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
+import { getBusinessAppointments } from '@/features/booking/data/booking.repository'
 import { getBusinessSummary } from '@/features/businesses/data/business.repository'
 import { BrandMark } from '@/shared/components/brand-mark'
 import { PageLoader } from '@/shared/components/page-loader'
@@ -27,10 +30,17 @@ const appointments = [
 export default function BusinessDashboardPage() {
   const { businessId } = useParams()
   const { t } = useTranslation()
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const isDemo = businessId === 'demo'
   const businessQuery = useQuery({
     queryKey: ['business-summary', businessId],
     queryFn: () => getBusinessSummary(businessId ?? ''),
+    enabled: !isDemo && Boolean(businessId),
+    retry: false
+  })
+  const appointmentsQuery = useQuery({
+    queryKey: ['business-appointments', businessId],
+    queryFn: () => getBusinessAppointments(businessId ?? ''),
     enabled: !isDemo && Boolean(businessId),
     retry: false
   })
@@ -40,10 +50,59 @@ export default function BusinessDashboardPage() {
     : businessQuery.data?.status === 'draft'
       ? 'Kurulum devam ediyor'
       : 'Aktif'
-  const visibleAppointments = isDemo ? appointments : []
+  const now = new Date()
+  const isSameDay = (value: string) => {
+    const date = new Date(value)
+    return (
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate()
+    )
+  }
+  const liveAppointments = appointmentsQuery.data ?? []
+  const todayAppointments = liveAppointments.filter((appointment) =>
+    isSameDay(appointment.startsAt)
+  )
+  const upcomingAppointments = liveAppointments.filter(
+    (appointment) =>
+      new Date(appointment.startsAt) >= now &&
+      appointment.status !== 'CANCELLED' &&
+      appointment.status !== 'NO_SHOW'
+  )
+  const visibleAppointments = isDemo
+    ? appointments.map((appointment) => ({
+        ...appointment,
+        isPending: appointment.status === 'Bekliyor'
+      }))
+    : upcomingAppointments.slice(0, 3).map((appointment) => ({
+        time: new Intl.DateTimeFormat('tr-TR', {
+          hour: '2-digit',
+          minute: '2-digit'
+        }).format(new Date(appointment.startsAt)),
+        name: appointment.customerName,
+        service: appointment.serviceName,
+        status: t(`appointments.status.${appointment.status}`),
+        isPending: appointment.status === 'PENDING'
+      }))
+  const todayRevenue = todayAppointments
+    .filter((appointment) => appointment.status === 'COMPLETED')
+    .reduce((total, appointment) => total + appointment.totalAmount, 0)
   const metricValues = isDemo
     ? { appointments: '12', pending: '3', revenue: '₺8.450', occupancy: '%84' }
-    : { appointments: '0', pending: '0', revenue: '₺0', occupancy: '%0' }
+    : appointmentsQuery.isError
+      ? { appointments: '—', pending: '—', revenue: '—', occupancy: '—' }
+      : {
+          appointments: String(todayAppointments.length),
+          pending: String(
+            todayAppointments.filter((appointment) => appointment.status === 'PENDING').length
+          ),
+          revenue: new Intl.NumberFormat('tr-TR', {
+            style: 'currency',
+            currency: 'TRY',
+            maximumFractionDigits: 0
+          }).format(todayRevenue),
+          occupancy: String(upcomingAppointments.length)
+        }
   const weeklyBars = isDemo ? [42, 68, 54, 88, 72, 96, 35] : [0, 0, 0, 0, 0, 0, 0]
   const businessInitials = businessName
     .split(' ')
@@ -84,7 +143,11 @@ export default function BusinessDashboardPage() {
         </div>
         <nav className="mt-8 space-y-1">
           <SideLink icon={Home} label="Özet" to={`/business/${businessId ?? ''}`} active />
-          <SideLink icon={CalendarDays} label="Takvim" />
+          <SideLink
+            icon={CalendarDays}
+            label={t('dashboard.nav.calendar')}
+            to={`/business/${businessId ?? ''}/appointments`}
+          />
           <SideLink
             icon={Clock3}
             label="Randevular"
@@ -131,8 +194,8 @@ export default function BusinessDashboardPage() {
               type="button"
               className="grid size-11 place-items-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-600 disabled:opacity-50 lg:hidden dark:text-slate-300 dark:hover:bg-slate-800"
               aria-label="Menü"
-              title="Mobil menü henüz etkin değil"
-              disabled
+              title={t('dashboard.openMenu')}
+              onClick={() => setIsMobileMenuOpen(true)}
             >
               <Menu className="size-5" />
             </button>
@@ -144,24 +207,22 @@ export default function BusinessDashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <Link
+              to={`/business/${businessId ?? ''}/customers`}
               className="button button-ghost"
               aria-label="Ara"
-              title="Arama henüz etkin değil"
-              disabled
+              title={t('dashboard.searchCustomers')}
             >
               <Search className="size-5" />
-            </button>
-            <button
-              type="button"
+            </Link>
+            <Link
+              to={`/business/${businessId ?? ''}/operations`}
               className="button button-ghost"
               aria-label="Bildirimler"
-              title="Bildirimler henüz etkin değil"
-              disabled
+              title={t('dashboard.notifications')}
             >
               <Bell className="size-5" />
-            </button>
+            </Link>
             <span className="ml-1 grid size-10 place-items-center rounded-full bg-indigo-100 text-sm font-black text-indigo-700">
               {businessInitials}
             </span>
@@ -177,14 +238,12 @@ export default function BusinessDashboardPage() {
                 {isDemo ? 'Günaydın, Aslı' : `${businessName} çalışma alanı hazır`}
               </h2>
             </div>
-            <button
-              type="button"
+            <Link
+              to={`/business/${businessId ?? ''}/appointments`}
               className="button button-primary"
-              disabled
-              title="Randevu oluşturma modülü henüz etkin değil"
             >
-              <Plus className="size-4" /> Yeni randevu
-            </button>
+              <Plus className="size-4" /> {t('dashboard.manageAppointments')}
+            </Link>
           </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <DashboardMetric
@@ -206,9 +265,9 @@ export default function BusinessDashboardPage() {
               tone="emerald"
             />
             <DashboardMetric
-              label="Doluluk"
+              label={isDemo ? t('dashboard.occupancyMetric') : t('dashboard.upcomingMetric')}
               value={metricValues.occupancy}
-              detail={isDemo ? 'Bugünün kapasitesi' : 'Takvim henüz boş'}
+              detail={isDemo ? 'Bugünün kapasitesi' : t('dashboard.upcomingDetail')}
               tone="violet"
             />
           </div>
@@ -219,9 +278,12 @@ export default function BusinessDashboardPage() {
                   <h3 className="text-lg font-black">Bugünün akışı</h3>
                   <p className="mt-1 text-sm text-slate-500">Yaklaşan randevular</p>
                 </div>
-                <button type="button" className="text-sm font-bold text-indigo-600" disabled>
-                  Takvimi aç
-                </button>
+                <Link
+                  to={`/business/${businessId ?? ''}/appointments`}
+                  className="text-sm font-bold text-indigo-600"
+                >
+                  {t('dashboard.openCalendar')}
+                </Link>
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {visibleAppointments.map((appointment) => (
@@ -238,14 +300,14 @@ export default function BusinessDashboardPage() {
                       <p className="truncate text-sm text-slate-500">{appointment.service}</p>
                     </div>
                     <span
-                      className={`status-badge ${appointment.status === 'Bekliyor' ? 'status-waiting' : 'status-confirmed'}`}
+                      className={`status-badge ${appointment.isPending ? 'status-waiting' : 'status-confirmed'}`}
                     >
                       {appointment.status}
                     </span>
                     <ChevronRight className="size-4 text-slate-400" />
                   </div>
                 ))}
-                {!isDemo && (
+                {!isDemo && visibleAppointments.length === 0 && (
                   <div className="py-10 text-center">
                     <CalendarDays className="mx-auto size-8 text-slate-300" />
                     <p className="mt-3 font-bold">Henüz randevu yok</p>
@@ -280,11 +342,95 @@ export default function BusinessDashboardPage() {
           </div>
         </main>
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white px-2 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
-          <MobileLink icon={Home} label="Özet" />
-          <MobileLink icon={CalendarDays} label="Takvim" />
-          <MobileLink icon={Plus} label="Yeni" />
-          <MobileLink icon={Menu} label="Diğer" />
+          <MobileLink
+            icon={Home}
+            label={t('dashboard.nav.summary')}
+            to={`/business/${businessId ?? ''}`}
+          />
+          <MobileLink
+            icon={CalendarDays}
+            label={t('dashboard.nav.calendar')}
+            to={`/business/${businessId ?? ''}/appointments`}
+          />
+          <MobileLink
+            icon={UsersRound}
+            label={t('dashboard.nav.customers')}
+            to={`/business/${businessId ?? ''}/customers`}
+          />
+          <button
+            type="button"
+            className="flex flex-col items-center gap-1 py-1 text-[11px] font-bold text-slate-500"
+            onClick={() => setIsMobileMenuOpen(true)}
+          >
+            <Menu className="size-5" />
+            {t('dashboard.nav.more')}
+          </button>
         </nav>
+        {isMobileMenuOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+            <button
+              type="button"
+              className="absolute inset-0 bg-slate-950/55"
+              aria-label={t('dashboard.closeMenu')}
+              onClick={() => setIsMobileMenuOpen(false)}
+            />
+            <aside className="absolute inset-y-0 left-0 w-[min(20rem,86vw)] bg-white p-5 shadow-2xl dark:bg-slate-900">
+              <div className="flex items-center justify-between">
+                <BrandMark />
+                <button
+                  type="button"
+                  className="grid size-10 place-items-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                  aria-label={t('dashboard.closeMenu')}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+              <nav className="mt-8 space-y-1" onClick={() => setIsMobileMenuOpen(false)}>
+                <SideLink
+                  icon={Home}
+                  label={t('dashboard.nav.summary')}
+                  to={`/business/${businessId ?? ''}`}
+                />
+                <SideLink
+                  icon={CalendarDays}
+                  label={t('dashboard.nav.appointments')}
+                  to={`/business/${businessId ?? ''}/appointments`}
+                />
+                <SideLink
+                  icon={UsersRound}
+                  label={t('dashboard.nav.team')}
+                  to={`/business/${businessId ?? ''}/team`}
+                />
+                <SideLink
+                  icon={UsersRound}
+                  label={t('dashboard.nav.customers')}
+                  to={`/business/${businessId ?? ''}/customers`}
+                />
+                <SideLink
+                  icon={Settings}
+                  label={t('dashboard.nav.catalog')}
+                  to={`/business/${businessId ?? ''}/catalog`}
+                />
+                <SideLink
+                  icon={Settings}
+                  label={t('dashboard.nav.settings')}
+                  to={`/business/${businessId ?? ''}/settings`}
+                />
+                <SideLink
+                  icon={Clock3}
+                  label={t('dashboard.nav.operations')}
+                  to={`/business/${businessId ?? ''}/operations`}
+                />
+                <SideLink
+                  icon={Megaphone}
+                  label={t('growth.nav')}
+                  to={`/business/${businessId ?? ''}/growth`}
+                />
+              </nav>
+            </aside>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -319,12 +465,15 @@ function SideLink({
     </span>
   )
 }
-function MobileLink({ icon: Icon, label }: { icon: typeof Home; label: string }) {
+function MobileLink({ icon: Icon, label, to }: { icon: typeof Home; label: string; to: string }) {
   return (
-    <span className="flex flex-col items-center gap-1 py-1 text-[11px] font-bold text-slate-500">
+    <Link
+      to={to}
+      className="flex flex-col items-center gap-1 py-1 text-[11px] font-bold text-slate-500"
+    >
       <Icon className="size-5" />
       {label}
-    </span>
+    </Link>
   )
 }
 function DashboardMetric({

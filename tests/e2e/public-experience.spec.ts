@@ -37,6 +37,26 @@ test('SPA routes return the application shell', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'İşletme özeti' })).toBeVisible()
 })
 
+test('dashboard navigation exposes working actions instead of disabled placeholders', async ({
+  page
+}) => {
+  await page.goto('/business/demo')
+
+  await expect(page.getByRole('link', { name: 'Randevuları yönet' })).toHaveAttribute(
+    'href',
+    '/business/demo/appointments'
+  )
+  await expect(page.getByRole('link', { name: 'Takvimi aç' })).toHaveAttribute(
+    'href',
+    '/business/demo/appointments'
+  )
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    await expect(page.getByRole('button', { name: 'Menü' })).toBeEnabled()
+  } else {
+    await expect(page.getByRole('link', { name: 'Takvim' }).first()).toBeVisible()
+  }
+})
+
 test('all demo business routes render without runtime, database, or overflow errors', async ({
   page
 }) => {

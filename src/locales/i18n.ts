@@ -277,7 +277,27 @@ const resources = {
       dashboard: {
         loadError: 'İşletme bilgileri yüklenemedi.',
         loadErrorDescription: 'Bağlantıyı kontrol edip tekrar deneyin.',
-        retry: 'Tekrar dene'
+        retry: 'Tekrar dene',
+        openMenu: 'Menüyü aç',
+        closeMenu: 'Menüyü kapat',
+        searchCustomers: 'Müşterilerde ara',
+        notifications: 'Bildirim operasyonlarını aç',
+        manageAppointments: 'Randevuları yönet',
+        openCalendar: 'Takvimi aç',
+        occupancyMetric: 'Doluluk',
+        upcomingMetric: 'Yaklaşan',
+        upcomingDetail: 'Yaklaşan randevular',
+        nav: {
+          summary: 'Özet',
+          calendar: 'Takvim',
+          appointments: 'Randevular',
+          team: 'Ekip',
+          customers: 'Müşteriler',
+          catalog: 'Şube ve hizmetler',
+          settings: 'Ayarlar ve QR',
+          operations: 'Operasyonlar',
+          more: 'Diğer'
+        }
       },
       catalog: {
         kicker: 'İşletme kurulumu',
@@ -791,7 +811,27 @@ const resources = {
       dashboard: {
         loadError: 'Business details could not be loaded.',
         loadErrorDescription: 'Check your connection and try again.',
-        retry: 'Try again'
+        retry: 'Try again',
+        openMenu: 'Open menu',
+        closeMenu: 'Close menu',
+        searchCustomers: 'Search customers',
+        notifications: 'Open notification operations',
+        manageAppointments: 'Manage appointments',
+        openCalendar: 'Open calendar',
+        occupancyMetric: 'Occupancy',
+        upcomingMetric: 'Upcoming',
+        upcomingDetail: 'Upcoming appointments',
+        nav: {
+          summary: 'Summary',
+          calendar: 'Calendar',
+          appointments: 'Appointments',
+          team: 'Team',
+          customers: 'Customers',
+          catalog: 'Branches and services',
+          settings: 'Settings and QR',
+          operations: 'Operations',
+          more: 'More'
+        }
       },
       catalog: {
         kicker: 'Business setup',
