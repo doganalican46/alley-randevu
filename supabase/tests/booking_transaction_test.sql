@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(19);
 
 insert into auth.users (id, email)
 values
@@ -133,6 +133,20 @@ select results_eq(
   'customer reads exactly their own appointment'
 );
 
+select results_eq(
+  $$select status::text from public.appointments$$,
+  array['PENDING'],
+  'a new appointment waits for owner confirmation'
+);
+
+reset role;
+create temporary table booking_test_appointment as
+select id from public.appointments
+where business_id = 'eaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  and starts_at = (select starts_at from booking_test_slot);
+grant select on booking_test_appointment to authenticated;
+set local role authenticated;
+
 set local request.jwt.claim.sub = '53333333-3333-3333-3333-333333333333';
 
 select is_empty(
@@ -159,7 +173,66 @@ select throws_ok(
   'the same staff slot cannot be booked twice'
 );
 
+select throws_ok(
+  $$select public.change_appointment_status(
+    (select id from booking_test_appointment), 'CANCELLED'
+  )$$,
+  '42501', 'APPOINTMENT_ACCESS_DENIED',
+  'another customer cannot cancel the appointment'
+);
+
 set local request.jwt.claim.sub = '52222222-2222-2222-2222-222222222222';
+
+select throws_ok(
+  $$select public.change_appointment_status(
+    (select id from booking_test_appointment), 'CONFIRMED'
+  )$$,
+  '42501', 'CUSTOMER_STATUS_FORBIDDEN',
+  'the customer cannot approve their own appointment'
+);
+
+set local request.jwt.claim.sub = '51111111-1111-1111-1111-111111111111';
+
+select lives_ok(
+  $$select public.change_appointment_status(
+    (select id from booking_test_appointment), 'CONFIRMED'
+  )$$,
+  'the business owner can approve the appointment'
+);
+
+set local request.jwt.claim.sub = '52222222-2222-2222-2222-222222222222';
+
+select throws_ok(
+  $$select public.reschedule_appointment(
+    (select id from booking_test_appointment),
+    (select starts_at + interval '1 minute' from booking_test_slot)
+  )$$,
+  'P0001', 'APPOINTMENT_NOT_AVAILABLE',
+  'the customer cannot move an appointment to a time outside offered slots'
+);
+
+select lives_ok(
+  $$select public.reschedule_appointment(
+    (select id from booking_test_appointment),
+    (select starts_at + interval '60 minutes' from booking_test_slot)
+  )$$,
+  'the customer can move the confirmed appointment to an available slot'
+);
+
+select results_eq(
+  $$select status::text, starts_at, ends_at from public.appointments
+    where id = (select id from booking_test_appointment)$$,
+  $$select 'CONFIRMED'::text, starts_at + interval '60 minutes',
+    starts_at + interval '90 minutes' from booking_test_slot$$,
+  'rescheduling preserves confirmation and service duration'
+);
+
+select lives_ok(
+  $$select public.reschedule_appointment(
+    (select id from booking_test_appointment), (select starts_at from booking_test_slot)
+  )$$,
+  'the original slot is released immediately and can be selected again'
+);
 
 select lives_ok(
   $$select public.change_appointment_status(
@@ -168,6 +241,13 @@ select lives_ok(
     'customer_request'
   )$$,
   'customer can cancel within the configured window'
+);
+
+select results_eq(
+  $$select status::text from public.appointments
+    where id = (select id from booking_test_appointment)$$,
+  array['CANCELLED'],
+  'cancellation persists on the same appointment'
 );
 
 set local request.jwt.claim.sub = '53333333-3333-3333-3333-333333333333';

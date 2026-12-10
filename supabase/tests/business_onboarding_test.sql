@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(9);
 
 insert into auth.users (id, email)
 values
@@ -27,7 +27,7 @@ select results_eq(
 );
 
 select results_eq(
-  $$select name from public.branches where business_id = (select id from public.businesses where slug = 'onboarding-tenant')$$,
+  $$select name from public.branches where is_primary and business_id = (select id from public.businesses where slug = 'onboarding-tenant')$$,
   array['Merkez Şube'],
   'the primary branch is created atomically'
 );
@@ -37,6 +37,18 @@ select throws_ok(
   '23505',
   null,
   'duplicate booking links are rejected'
+);
+
+select results_eq(
+  $$select count(*)::integer from public.business_members where user_id = '51111111-1111-1111-1111-111111111111'$$,
+  array[1],
+  'failed onboarding leaves no extra owner membership'
+);
+
+select results_eq(
+  $$select count(*)::integer from public.branches$$,
+  array[1],
+  'failed onboarding leaves no extra branch'
 );
 
 set local request.jwt.claim.sub = '52222222-2222-2222-2222-222222222222';
