@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(10);
 
 insert into auth.users (id, email)
 values
@@ -133,6 +133,18 @@ select results_eq(
   'customer reads exactly their own appointment'
 );
 
+set local request.jwt.claim.sub = '53333333-3333-3333-3333-333333333333';
+
+select is_empty(
+  $$select starts_at from public.get_public_availability(
+    'booking-tenant',
+    'e1000000-0000-0000-0000-000000000001',
+    'e2000000-0000-0000-0000-000000000001',
+    current_date + 2
+  ) where starts_at = (select starts_at from booking_test_slot)$$,
+  'the occupied slot is hidden from another customer'
+);
+
 select throws_ok(
   $$select public.create_customer_appointment(
     'booking-tenant',
@@ -146,6 +158,8 @@ select throws_ok(
   'APPOINTMENT_NOT_AVAILABLE',
   'the same staff slot cannot be booked twice'
 );
+
+set local request.jwt.claim.sub = '52222222-2222-2222-2222-222222222222';
 
 select lives_ok(
   $$select public.change_appointment_status(
@@ -161,6 +175,28 @@ set local request.jwt.claim.sub = '53333333-3333-3333-3333-333333333333';
 select is_empty(
   $$select id from public.appointments$$,
   'another customer cannot read the appointment'
+);
+
+select isnt_empty(
+  $$select starts_at from public.get_public_availability(
+    'booking-tenant',
+    'e1000000-0000-0000-0000-000000000001',
+    'e2000000-0000-0000-0000-000000000001',
+    current_date + 2
+  ) where starts_at = (select starts_at from booking_test_slot)$$,
+  'cancelling returns the slot to public availability'
+);
+
+select lives_ok(
+  $$select public.create_customer_appointment(
+    'booking-tenant',
+    'e1000000-0000-0000-0000-000000000001',
+    'e2000000-0000-0000-0000-000000000001',
+    (select staff_id from booking_test_slot),
+    (select starts_at from booking_test_slot),
+    'Second Customer'
+  )$$,
+  'another authenticated customer can book the released slot'
 );
 
 select * from finish();
