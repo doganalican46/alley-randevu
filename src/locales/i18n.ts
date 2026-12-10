@@ -394,6 +394,8 @@ const resources = {
         home: 'Ana sayfa',
         created: 'Randevunuz güvenli biçimde oluşturuldu.',
         cancelled: 'Randevu iptal edildi.',
+        businessStatusError:
+          'Randevunun durumu değiştirilemedi. Yetkinizi ve mevcut randevu durumunu kontrol edin.',
         rescheduled: 'Randevu yeniden planlandı.',
         actionError: 'İşlem tamamlanamadı. İptal süresi geçmiş olabilir.',
         rescheduleError: 'Bu saat uygun değil. İşletmenin açık saatlerinden birini seçin.',
@@ -926,6 +928,8 @@ const resources = {
         home: 'Home',
         created: 'Your appointment was created securely.',
         cancelled: 'Appointment cancelled.',
+        businessStatusError:
+          'Could not change the appointment status. Check your permissions and the current appointment status.',
         rescheduled: 'Appointment rescheduled.',
         actionError: 'The action could not be completed. The cancellation window may have closed.',
         rescheduleError: 'This time is not available. Choose one of the business opening times.',

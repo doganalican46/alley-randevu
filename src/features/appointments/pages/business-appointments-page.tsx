@@ -51,6 +51,11 @@ export default function BusinessAppointmentsPage() {
             {t('appointments.loadError')}
           </p>
         )}
+        {statusMutation.isError && (
+          <p role="alert" className="mt-6 rounded-2xl bg-red-50 p-4 font-bold text-red-700">
+            {t('appointments.businessStatusError')}
+          </p>
+        )}
         <div className="mt-7 space-y-4">
           {appointments.map((appointment) => (
             <article key={appointment.id} className="panel">
