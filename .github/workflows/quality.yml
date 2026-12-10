@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: quality-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   application:
@@ -50,3 +50,43 @@ jobs:
       - run: npm run supabase:test
       - if: always()
         run: npx supabase stop --no-backup
+
+  release_gate:
+    name: Release gate
+    needs: [application, database]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Application and database checks passed."
+
+  production:
+    name: Netlify production
+    needs: release_gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://alley-randevu.netlify.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate production configuration
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$VITE_SUPABASE_URL"
+          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
+          npm run build
+      - name: Publish to Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: 32244eac-b7f0-4fd0-acaf-8d16376625bc
+        run: |
+          test -n "$NETLIFY_AUTH_TOKEN"
+          npx --yes netlify-cli@27.16.2 deploy --prod --no-build --dir=dist --message "$GITHUB_SHA"
+      - run: npm run verify:production
