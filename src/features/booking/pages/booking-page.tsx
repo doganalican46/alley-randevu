@@ -10,11 +10,13 @@ import { useAuth } from '@/features/auth/auth-context'
 import {
   createCustomerAppointment,
   getAvailability,
+  getCustomerAppointments,
   type AvailabilitySlot
 } from '@/features/booking/data/booking.repository'
 import { demoBusiness } from '@/features/booking/data/demo-business'
 import { getPublicBusiness } from '@/features/booking/data/public-business.repository'
 import { bookingContactSchema, type BookingContact } from '@/features/booking/model/booking.schema'
+import { excludeCustomerConflicts } from '@/features/booking/model/customer-availability'
 import {
   demoPublicBusiness,
   formatServicePrice,
@@ -103,11 +105,47 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
     queryKey: ['availability', business.slug, branchId, serviceId, date],
     queryFn: () => getAvailability(business.slug, branchId, serviceId, date),
     enabled: !business.isDemo && Boolean(branchId && serviceId && date),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: 15_000,
     retry: false
   })
-  const slots = availabilityQuery.data ?? []
+  const checkCustomer = !business.isDemo && Boolean(user?.id)
+  const customerQuery = useQuery({
+    queryKey: ['customer-appointments', user?.id],
+    queryFn: () => getCustomerAppointments(user?.id ?? ''),
+    enabled: checkCustomer,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: 15_000,
+    retry: false
+  })
+  const availabilityError = availabilityQuery.isError || (checkCustomer && customerQuery.isError)
+  const availabilityLoading =
+    Boolean(branchId && serviceId && date) &&
+    (!availabilityQuery.isFetchedAfterMount ||
+      isAuthLoading ||
+      (checkCustomer && !customerQuery.isFetchedAfterMount))
+  const slots = useMemo(
+    () =>
+      availabilityError || availabilityLoading
+        ? []
+        : excludeCustomerConflicts(
+            availabilityQuery.data ?? [],
+            checkCustomer ? (customerQuery.data ?? []) : []
+          ),
+    [
+      availabilityError,
+      availabilityLoading,
+      availabilityQuery.data,
+      checkCustomer,
+      customerQuery.data
+    ]
+  )
   useEffect(() => {
-    if (!restoreSlot.current || !availabilityQuery.isSuccess) return
+    if (!restoreSlot.current || availabilityLoading || availabilityError) return
     restoreSlot.current = false
     if (
       branchId !== returnParams.get('branch') ||
@@ -115,16 +153,38 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
       date !== returnParams.get('date')
     )
       return
-    const slot = availabilityQuery.data.find(
+    const slot = slots.find(
       (entry) =>
         entry.startsAt === returnParams.get('start') && entry.staffId === returnParams.get('staff')
     )
     if (slot) setSelectedSlot(slot)
-  }, [availabilityQuery.data, availabilityQuery.isSuccess, branchId, date, returnParams, serviceId])
+  }, [availabilityError, availabilityLoading, branchId, date, returnParams, serviceId, slots])
+  const slotStillAvailable = Boolean(
+    selectedSlot &&
+    slots.some(
+      (slot) => slot.staffId === selectedSlot.staffId && slot.startsAt === selectedSlot.startsAt
+    )
+  )
+  useEffect(() => {
+    if (selectedSlot && !availabilityLoading && !availabilityError && !slotStillAvailable) {
+      setSelectedSlot(null)
+      setFormError(t('booking.slotTaken'))
+    }
+  }, [availabilityError, availabilityLoading, selectedSlot, slotStillAvailable, t])
   const staffOptions = useMemo(
     () => Array.from(new Map(slots.map((slot) => [slot.staffId, slot.staffName])).entries()),
     [slots]
   )
+  useEffect(() => {
+    if (
+      !availabilityLoading &&
+      !availabilityError &&
+      staffId !== 'any' &&
+      !staffOptions.some(([id]) => id === staffId)
+    ) {
+      setStaffId('any')
+    }
+  }, [availabilityError, availabilityLoading, staffId, staffOptions])
   const visibleSlots =
     staffId === 'any'
       ? Array.from(new Map(slots.map((slot) => [slot.startsAt, slot])).values()).sort(
@@ -167,7 +227,7 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
     if (submitting.current || business.isDemo) return
     if (!user) return setFormError(t('booking.signInRequired'))
     const result = bookingContactSchema.safeParse(contact)
-    if (!selectedSlot || !result.success) {
+    if (!selectedSlot || !slotStillAvailable || !result.success) {
       const keys = result.success ? [] : result.error.issues.map((issue) => issue.path[0])
       setContactIssues({ name: keys.includes('name'), email: keys.includes('email') })
       return setFormError(t('booking.contactInvalid'))
@@ -270,10 +330,10 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                       />
                     </span>
                   </label>
-                  {availabilityQuery.isLoading && (
+                  {availabilityLoading && !availabilityError && (
                     <p className="text-sm text-slate-500">{t('booking.loadingAvailability')}</p>
                   )}
-                  {availabilityQuery.isError && (
+                  {availabilityError && (
                     <div role="alert" className="space-y-2">
                       <p className="text-sm font-bold text-red-600">
                         {t('booking.availabilityError')}
@@ -281,15 +341,18 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                       <button
                         type="button"
                         className="button button-ghost"
-                        onClick={() => void availabilityQuery.refetch()}
+                        onClick={() => {
+                          void availabilityQuery.refetch()
+                          if (checkCustomer) void customerQuery.refetch()
+                        }}
                       >
                         {t('booking.retry')}
                       </button>
                     </div>
                   )}
-                  {!availabilityQuery.isLoading &&
-                    !availabilityQuery.isError &&
-                    slots.length === 0 && <EmptySelection text={t('booking.noAvailability')} />}
+                  {!availabilityLoading && !availabilityError && slots.length === 0 && (
+                    <EmptySelection text={t('booking.noAvailability')} />
+                  )}
                   {slots.length > 0 && (
                     <>
                       {staffOptions.length > 1 && (
@@ -331,7 +394,7 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                             }}
                           >
                             {slotTime(slot)}
-                            {staffId !== 'any' && (
+                            {(staffId !== 'any' || staffOptions.length > 1) && (
                               <span className="block text-xs">{slot.staffName}</span>
                             )}
                           </button>
@@ -444,7 +507,10 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                 type="button"
                 className="button button-primary button-large mt-6 w-full"
                 disabled={
-                  business.isDemo || !selectedSlot || isAuthLoading || bookingMutation.isPending
+                  business.isDemo ||
+                  !slotStillAvailable ||
+                  isAuthLoading ||
+                  bookingMutation.isPending
                 }
                 onClick={submitBooking}
               >

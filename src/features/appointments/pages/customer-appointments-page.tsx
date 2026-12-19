@@ -34,6 +34,7 @@ export default function CustomerAppointmentsPage() {
     mutationFn: (id: string) => changeAppointmentStatus(id, 'CANCELLED', 'customer_cancelled'),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['customer-appointments'] })
+      void queryClient.invalidateQueries({ queryKey: ['availability'] })
       setFeedback(t('appointments.cancelled'))
     },
     onError: () => setFeedback(t('appointments.actionError'))
@@ -43,6 +44,7 @@ export default function CustomerAppointmentsPage() {
       rescheduleAppointment(id, startsAt, 'customer_rescheduled'),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['customer-appointments'] })
+      void queryClient.invalidateQueries({ queryKey: ['availability'] })
       setRescheduleId(null)
       setFeedback(t('appointments.rescheduled'))
     },
