@@ -22,8 +22,10 @@ export default function BusinessAppointmentsPage() {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: AppointmentStatus }) =>
       changeAppointmentStatus(id, status, 'business_status_change'),
-    onSuccess: () =>
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['business-appointments', businessId] })
+      void queryClient.invalidateQueries({ queryKey: ['availability'] })
+    }
   })
   if (businessId !== 'demo' && appointmentsQuery.isLoading) return <PageLoader />
   const appointments = businessId === 'demo' ? [] : (appointmentsQuery.data ?? [])
