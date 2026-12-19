@@ -73,7 +73,9 @@ export async function createCustomerAppointment(input: CreateBookingInput): Prom
   })
   if (error)
     throw new AppError(
-      error.message.includes('CONFLICT') ? 'APPOINTMENT_CONFLICT' : 'INTERNAL_ERROR',
+      error.message.includes('CONFLICT') || error.message.includes('APPOINTMENT_NOT_AVAILABLE')
+        ? 'APPOINTMENT_CONFLICT'
+        : 'INTERNAL_ERROR',
       'Randevu oluşturulamadı.',
       error
     )

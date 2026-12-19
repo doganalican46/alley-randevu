@@ -42,7 +42,8 @@ export default function BusinessDashboardPage() {
     queryKey: ['business-appointments', businessId],
     queryFn: () => getBusinessAppointments(businessId ?? ''),
     enabled: !isDemo && Boolean(businessId),
-    retry: false
+    retry: false,
+    refetchInterval: 60_000
   })
   const businessName = isDemo ? 'Alley Barber' : (businessQuery.data?.name ?? 'İşletme')
   const workspaceStatus = isDemo
@@ -60,6 +61,7 @@ export default function BusinessDashboardPage() {
     )
   }
   const liveAppointments = appointmentsQuery.data ?? []
+  const pendingCount = liveAppointments.filter(({ status }) => status === 'PENDING').length
   const todayAppointments = liveAppointments.filter((appointment) =>
     isSameDay(appointment.startsAt)
   )
@@ -216,12 +218,20 @@ export default function BusinessDashboardPage() {
               <Search className="size-5" />
             </Link>
             <Link
-              to={`/business/${businessId ?? ''}/operations`}
-              className="button button-ghost"
-              aria-label="Bildirimler"
-              title={t('dashboard.notifications')}
+              to={`/business/${businessId ?? ''}/appointments`}
+              className="button button-ghost relative"
+              aria-label={t('dashboard.pendingNotifications', { count: pendingCount })}
+              title={t('dashboard.pendingNotifications', { count: pendingCount })}
             >
               <Bell className="size-5" />
+              {pendingCount > 0 && !appointmentsQuery.isError && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 min-w-5 rounded-full bg-indigo-700 px-1 text-center text-xs font-bold leading-5 text-white"
+                >
+                  {pendingCount > 99 ? '99+' : pendingCount}
+                </span>
+              )}
             </Link>
             <span className="ml-1 grid size-10 place-items-center rounded-full bg-indigo-100 text-sm font-black text-indigo-700">
               {businessInitials}
