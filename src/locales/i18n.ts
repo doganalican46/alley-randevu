@@ -9,12 +9,14 @@ const resources = {
         features: 'Özellikler',
         businesses: 'İşletmeler için',
         login: 'Giriş yap',
+        myAppointments: 'Randevularım',
         start: 'Ücretsiz başla'
       },
       common: {
         demo: 'Demo görünümü',
         configure: 'Supabase bağlantısı bekleniyor'
       },
+      theme: { label: 'Görünüm', system: 'Sistem', light: 'Açık', dark: 'Koyu' },
       auth: {
         home: 'Ana sayfa',
         panelTitle: 'Gününüzü yeniden kazanın.',
@@ -282,6 +284,7 @@ const resources = {
         closeMenu: 'Menüyü kapat',
         searchCustomers: 'Müşterilerde ara',
         notifications: 'Bildirim operasyonlarını aç',
+        pendingNotifications: '{{count}} onay bekleyen randevu',
         manageAppointments: 'Randevuları yönet',
         openCalendar: 'Takvimi aç',
         occupancyMetric: 'Doluluk',
@@ -517,7 +520,13 @@ const resources = {
         signInRequired: 'Rezervasyonu tamamlamak için doğrulanmış hesabınızla giriş yapın.',
         signIn: 'Giriş yap',
         contactInvalid: 'Geçerli ad ve e-posta bilgisi girip bir saat seçin.',
-        createError: 'Randevu oluşturulamadı. Saat başka bir müşteri tarafından alınmış olabilir.',
+        invalidName: 'En az iki karakterden oluşan adınızı girin.',
+        invalidEmail: 'Geçerli bir e-posta adresi girin.',
+        optionalContact: 'Telefon veya not ekle (isteğe bağlı)',
+        chooseTimeHint: 'Devam etmek için bir saat seçin.',
+        retry: 'Saatleri yeniden yükle',
+        slotTaken: 'Bu saat artık müsait değil. Listeden başka bir saat seçin.',
+        createError: 'Randevu oluşturulamadı. Bilgilerinizi kontrol edip tekrar deneyin.',
         creating: 'Randevu oluşturuluyor…',
         confirm: 'Randevuyu onayla',
         demoDate: '28 Kasım 2026, Cumartesi',
@@ -549,12 +558,14 @@ const resources = {
         features: 'Features',
         businesses: 'For businesses',
         login: 'Sign in',
+        myAppointments: 'My appointments',
         start: 'Start free'
       },
       common: {
         demo: 'Demo view',
         configure: 'Waiting for Supabase configuration'
       },
+      theme: { label: 'Appearance', system: 'System', light: 'Light', dark: 'Dark' },
       auth: {
         home: 'Home',
         panelTitle: 'Take back your day.',
@@ -818,6 +829,7 @@ const resources = {
         closeMenu: 'Close menu',
         searchCustomers: 'Search customers',
         notifications: 'Open notification operations',
+        pendingNotifications: '{{count}} appointments awaiting approval',
         manageAppointments: 'Manage appointments',
         openCalendar: 'Open calendar',
         occupancyMetric: 'Occupancy',
@@ -1047,8 +1059,13 @@ const resources = {
         signInRequired: 'Sign in with your verified account to complete the booking.',
         signIn: 'Sign in',
         contactInvalid: 'Enter a valid name and email, then select a time.',
-        createError:
-          'The appointment could not be created. The time may have been booked by another customer.',
+        invalidName: 'Enter a name with at least two characters.',
+        invalidEmail: 'Enter a valid email address.',
+        optionalContact: 'Add phone or notes (optional)',
+        chooseTimeHint: 'Choose a time to continue.',
+        retry: 'Reload available times',
+        slotTaken: 'This time is no longer available. Choose another time from the list.',
+        createError: 'The appointment could not be created. Check your details and try again.',
         creating: 'Creating appointment…',
         confirm: 'Confirm appointment',
         demoDate: 'November 28, 2026, Saturday',

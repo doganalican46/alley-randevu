@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Outlet } from 'react-router-dom'
 import { BrandMark } from '@/shared/components/brand-mark'
 import { ConfigurationBanner } from '@/shared/components/configuration-banner'
+import { ThemeSelector } from '@/shared/components/theme-selector'
 
 export function PublicLayout() {
   const [isOpen, setIsOpen] = useState(false)
@@ -15,7 +16,7 @@ export function PublicLayout() {
       <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/85">
         <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-5 lg:px-8">
           <BrandMark />
-          <nav className="hidden items-center gap-8 text-sm font-semibold text-slate-600 md:flex dark:text-slate-300">
+          <nav className="hidden items-center gap-4 text-sm font-semibold text-slate-600 lg:flex xl:gap-6 dark:text-slate-300">
             <a href="/#ozellikler" className="hover:text-indigo-600">
               {t('nav.features')}
             </a>
@@ -25,13 +26,19 @@ export function PublicLayout() {
             <Link to="/login" className="hover:text-indigo-600">
               {t('nav.login')}
             </Link>
+            <Link to="/app/appointments" className="hover:text-indigo-600">
+              {t('nav.myAppointments')}
+            </Link>
             <Link to="/register" className="button button-primary">
               {t('nav.start')}
             </Link>
           </nav>
+          <div className="ml-auto mr-2 lg:ml-4 lg:mr-0">
+            <ThemeSelector />
+          </div>
           <button
             type="button"
-            className="grid size-11 place-items-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-600 md:hidden dark:text-slate-300 dark:hover:bg-slate-800"
+            className="grid size-11 place-items-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-600 lg:hidden dark:text-slate-300 dark:hover:bg-slate-800"
             onClick={() => setIsOpen((value) => !value)}
             aria-expanded={isOpen}
             aria-label="Menüyü aç veya kapat"
@@ -40,7 +47,7 @@ export function PublicLayout() {
           </button>
         </div>
         {isOpen && (
-          <nav className="grid gap-2 border-t border-slate-100 p-4 md:hidden dark:border-slate-800">
+          <nav className="grid gap-2 border-t border-slate-100 p-4 lg:hidden dark:border-slate-800">
             <a href="/#ozellikler" className="mobile-nav-link" onClick={() => setIsOpen(false)}>
               {t('nav.features')}
             </a>
@@ -49,6 +56,13 @@ export function PublicLayout() {
             </a>
             <Link to="/login" className="mobile-nav-link" onClick={() => setIsOpen(false)}>
               {t('nav.login')}
+            </Link>
+            <Link
+              to="/app/appointments"
+              className="mobile-nav-link"
+              onClick={() => setIsOpen(false)}
+            >
+              {t('nav.myAppointments')}
             </Link>
             <Link
               to="/register"

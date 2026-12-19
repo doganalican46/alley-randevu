@@ -67,6 +67,7 @@ export default function CustomerAppointmentsPage() {
 
   if (appointmentsQuery.isLoading) return <PageLoader />
   const appointments = appointmentsQuery.data ?? []
+  const createdAppointment = appointments.find(({ id }) => id === searchParams.get('created'))
 
   return (
     <main className="min-h-dvh bg-slate-50 px-5 py-10 dark:bg-slate-950">
@@ -80,13 +81,19 @@ export default function CustomerAppointmentsPage() {
             <LogIn className="size-4" /> {t('appointments.home')}
           </Link>
         </div>
-        {searchParams.get('created') && (
-          <p className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 p-4 font-bold text-emerald-800">
+        {createdAppointment && (
+          <p
+            role="status"
+            className="mt-6 flex items-center gap-2 rounded-2xl bg-emerald-50 p-4 font-bold text-emerald-800"
+          >
             <CheckCircle2 className="size-5" /> {t('appointments.created')}
           </p>
         )}
         {feedback && (
-          <p className="mt-4 rounded-2xl bg-indigo-50 p-4 text-sm font-bold text-indigo-800">
+          <p
+            role="status"
+            className="mt-4 rounded-2xl bg-indigo-50 p-4 text-sm font-bold text-indigo-800"
+          >
             {feedback}
           </p>
         )}

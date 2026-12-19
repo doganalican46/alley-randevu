@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { env } from '@/core/config/env'
 import { AppError } from '@/core/errors/app-error'
 import { useAuth } from '@/features/auth/auth-context'
+import { rememberCustomerReturn } from '@/features/auth/data/booking-return'
 
 interface AuthValues {
   fullName?: string | undefined
@@ -56,6 +57,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const onSubmit = async (values: AuthValues) => {
     setFeedback(null)
     try {
+      if (isRegister) rememberCustomerReturn(redirectPath)
       const result = isRegister
         ? await signUp({
             email: values.email,
@@ -77,19 +79,21 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   return (
     <section className="px-5 py-12 sm:py-20">
       <div className="mx-auto grid max-w-5xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-2xl shadow-slate-200/60 lg:grid-cols-[.85fr_1.15fr] dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
-        <div className="hidden bg-slate-950 p-10 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="hidden border-r border-indigo-100 bg-indigo-50 p-10 text-slate-950 lg:flex lg:flex-col lg:justify-between dark:border-slate-800 dark:bg-slate-950 dark:text-white">
           <Link
             to="/"
-            className="flex items-center gap-2 text-sm font-semibold text-slate-300 hover:text-white"
+            className="flex items-center gap-2 text-sm font-semibold text-indigo-800 hover:text-indigo-950 dark:text-slate-300 dark:hover:text-white"
           >
             <ArrowLeft className="size-4" /> {t('auth.home')}
           </Link>
           <div>
-            <span className="grid size-14 place-items-center rounded-2xl bg-indigo-500">
+            <span className="grid size-14 place-items-center rounded-2xl bg-indigo-700 text-white">
               <CalendarMonogram />
             </span>
             <h2 className="mt-7 text-3xl font-black tracking-tight">{t('auth.panelTitle')}</h2>
-            <p className="mt-4 leading-7 text-slate-300">{t('auth.panelDescription')}</p>
+            <p className="mt-4 leading-7 text-slate-700 dark:text-slate-300">
+              {t('auth.panelDescription')}
+            </p>
           </div>
           <p className="text-sm text-slate-500">Alley Software · Türkiye</p>
         </div>
@@ -172,6 +176,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               <Link
                 className="font-bold text-indigo-600 hover:text-indigo-700"
                 to={isRegister ? '/login' : '/register'}
+                state={location.state}
               >
                 {isRegister ? t('auth.signIn') : t('auth.startFree')}
               </Link>

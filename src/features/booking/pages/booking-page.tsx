@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, format } from 'date-fns'
 import { ArrowLeft, Building2, CalendarDays, Check, UserRound } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { env } from '@/core/config/env'
+import { AppError } from '@/core/errors/app-error'
 import { useAuth } from '@/features/auth/auth-context'
 import {
   createCustomerAppointment,
@@ -39,19 +40,40 @@ export default function BookingPage() {
     return <BookingUnavailable slug={slug} />
   }
   if (!business) return <BookingUnavailable slug={slug} />
-  return <BookingExperience business={business} />
+  return <BookingExperience key={business.slug} business={business} />
 }
 
 function BookingExperience({ business }: { business: PublicBusinessProfile }) {
   const { t, i18n } = useTranslation()
-  const { user } = useAuth()
+  const { user, isLoading: isAuthLoading } = useAuth()
+  const navigate = useNavigate()
+  const [returnParams] = useSearchParams()
   const queryClient = useQueryClient()
-  const [serviceId, setServiceId] = useState(business.services[0]?.id ?? '')
-  const [branchId, setBranchId] = useState(business.branches[0]?.id ?? '')
-  const [date, setDate] = useState(format(addDays(new Date(), 1), 'yyyy-MM-dd'))
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const lastDay = format(addDays(new Date(), business.maximumBookingDays), 'yyyy-MM-dd')
+  const [serviceId, setServiceId] = useState(
+    () =>
+      business.services.find(({ id }) => id === returnParams.get('service'))?.id ??
+      business.services[0]?.id ??
+      ''
+  )
+  const [branchId, setBranchId] = useState(
+    () =>
+      business.branches.find(({ id }) => id === returnParams.get('branch'))?.id ??
+      business.branches[0]?.id ??
+      ''
+  )
+  const [date, setDate] = useState(() => {
+    const wanted = returnParams.get('date') ?? ''
+    return /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted >= today && wanted <= lastDay
+      ? wanted
+      : today
+  })
+  const restoreSlot = useRef(true)
+  const submitting = useRef(false)
   const [staffId, setStaffId] = useState('any')
   const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null)
-  const [demoTime, setDemoTime] = useState('10:00')
+  const [demoTime, setDemoTime] = useState<string | null>(null)
   const [contact, setContact] = useState<BookingContact>({
     name: '',
     phone: '',
@@ -59,8 +81,23 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
     notes: ''
   })
   const [formError, setFormError] = useState('')
+  const [contactIssues, setContactIssues] = useState<{ name?: boolean; email?: boolean }>({})
+  const loginState = {
+    from: `/b/${business.slug}/book?${new URLSearchParams({
+      branch: branchId,
+      service: serviceId,
+      date,
+      start: selectedSlot?.startsAt ?? '',
+      staff: selectedSlot?.staffId ?? ''
+    })}`
+  }
 
   useEffect(() => setSelectedSlot(null), [branchId, date, serviceId, staffId])
+  useEffect(() => setStaffId('any'), [branchId, date, serviceId])
+  useEffect(() => {
+    if (user?.email)
+      setContact((previous) => ({ ...previous, email: previous.email || user.email || '' }))
+  }, [user?.email])
 
   const availabilityQuery = useQuery({
     queryKey: ['availability', business.slug, branchId, serviceId, date],
@@ -69,11 +106,31 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
     retry: false
   })
   const slots = availabilityQuery.data ?? []
+  useEffect(() => {
+    if (!restoreSlot.current || !availabilityQuery.isSuccess) return
+    restoreSlot.current = false
+    if (
+      branchId !== returnParams.get('branch') ||
+      serviceId !== returnParams.get('service') ||
+      date !== returnParams.get('date')
+    )
+      return
+    const slot = availabilityQuery.data.find(
+      (entry) =>
+        entry.startsAt === returnParams.get('start') && entry.staffId === returnParams.get('staff')
+    )
+    if (slot) setSelectedSlot(slot)
+  }, [availabilityQuery.data, availabilityQuery.isSuccess, branchId, date, returnParams, serviceId])
   const staffOptions = useMemo(
     () => Array.from(new Map(slots.map((slot) => [slot.staffId, slot.staffName])).entries()),
     [slots]
   )
-  const visibleSlots = staffId === 'any' ? slots : slots.filter((slot) => slot.staffId === staffId)
+  const visibleSlots =
+    staffId === 'any'
+      ? Array.from(new Map(slots.map((slot) => [slot.startsAt, slot])).values()).sort(
+          (first, second) => Date.parse(first.startsAt) - Date.parse(second.startsAt)
+        )
+      : slots.filter((slot) => slot.staffId === staffId)
   const selectedService = business.services.find((item) => item.id === serviceId)
   const selectedBranch = business.branches.find((item) => item.id === branchId)
 
@@ -92,17 +149,32 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
     onSuccess: (appointmentId) => {
       void queryClient.invalidateQueries({ queryKey: ['customer-appointments'] })
       void queryClient.invalidateQueries({ queryKey: ['availability'] })
-      window.location.assign(`/app/appointments?created=${appointmentId}`)
+      navigate(`/app/appointments?created=${appointmentId}`, { replace: true })
     },
-    onError: () => setFormError(t('booking.createError'))
+    onError: (error) => {
+      submitting.current = false
+      if (error instanceof AppError && error.code === 'APPOINTMENT_CONFLICT') {
+        setSelectedSlot(null)
+        void availabilityQuery.refetch()
+        setFormError(t('booking.slotTaken'))
+      } else {
+        setFormError(t('booking.createError'))
+      }
+    }
   })
 
   function submitBooking() {
+    if (submitting.current || business.isDemo) return
     if (!user) return setFormError(t('booking.signInRequired'))
-    if (!selectedSlot || !bookingContactSchema.safeParse(contact).success) {
+    const result = bookingContactSchema.safeParse(contact)
+    if (!selectedSlot || !result.success) {
+      const keys = result.success ? [] : result.error.issues.map((issue) => issue.path[0])
+      setContactIssues({ name: keys.includes('name'), email: keys.includes('email') })
       return setFormError(t('booking.contactInvalid'))
     }
+    setContactIssues({})
     setFormError('')
+    submitting.current = true
     bookingMutation.mutate()
   }
 
@@ -149,22 +221,24 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
               </div>
             </BookingSection>
 
-            <BookingSection icon={Building2} title={t('booking.chooseBranch')}>
-              <div className="grid gap-3 sm:grid-cols-3">
-                {business.branches.map((branch) => (
-                  <ChoiceButton
-                    key={branch.id}
-                    active={branchId === branch.id}
-                    onClick={() => setBranchId(branch.id)}
-                    title={branch.name}
-                    detail={branch.addressLine || t('booking.onlineOrUnspecified')}
-                  />
-                ))}
-                {business.branches.length === 0 && (
-                  <EmptySelection text={t('booking.noBranches')} />
-                )}
-              </div>
-            </BookingSection>
+            {business.branches.length !== 1 && (
+              <BookingSection icon={Building2} title={t('booking.chooseBranch')}>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {business.branches.map((branch) => (
+                    <ChoiceButton
+                      key={branch.id}
+                      active={branchId === branch.id}
+                      onClick={() => setBranchId(branch.id)}
+                      title={branch.name}
+                      detail={branch.addressLine || t('booking.onlineOrUnspecified')}
+                    />
+                  ))}
+                  {business.branches.length === 0 && (
+                    <EmptySelection text={t('booking.noBranches')} />
+                  )}
+                </div>
+              </BookingSection>
+            )}
 
             <BookingSection icon={CalendarDays} title={t('booking.dateAndTime')}>
               {business.isDemo ? (
@@ -173,6 +247,7 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                     <button
                       key={slot}
                       type="button"
+                      aria-pressed={demoTime === slot}
                       className={`time-slot ${demoTime === slot ? 'time-slot-active' : ''}`}
                       onClick={() => setDemoTime(slot)}
                     >
@@ -188,8 +263,8 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                       <input
                         className="form-input"
                         type="date"
-                        min={format(new Date(), 'yyyy-MM-dd')}
-                        max={format(addDays(new Date(), business.maximumBookingDays), 'yyyy-MM-dd')}
+                        min={today}
+                        max={lastDay}
                         value={date}
                         onChange={(event) => setDate(event.target.value)}
                       />
@@ -199,44 +274,66 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                     <p className="text-sm text-slate-500">{t('booking.loadingAvailability')}</p>
                   )}
                   {availabilityQuery.isError && (
-                    <p className="text-sm font-bold text-red-600">
-                      {t('booking.availabilityError')}
-                    </p>
+                    <div role="alert" className="space-y-2">
+                      <p className="text-sm font-bold text-red-600">
+                        {t('booking.availabilityError')}
+                      </p>
+                      <button
+                        type="button"
+                        className="button button-ghost"
+                        onClick={() => void availabilityQuery.refetch()}
+                      >
+                        {t('booking.retry')}
+                      </button>
+                    </div>
                   )}
                   {!availabilityQuery.isLoading &&
                     !availabilityQuery.isError &&
                     slots.length === 0 && <EmptySelection text={t('booking.noAvailability')} />}
                   {slots.length > 0 && (
                     <>
-                      <div className="mb-4 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className={`button ${staffId === 'any' ? 'button-primary' : 'button-ghost'}`}
-                          onClick={() => setStaffId('any')}
-                        >
-                          {t('booking.firstAvailable')}
-                        </button>
-                        {staffOptions.map(([id, name]) => (
+                      {staffOptions.length > 1 && (
+                        <div className="mb-4 flex flex-wrap gap-2">
                           <button
-                            key={id}
                             type="button"
-                            className={`button ${staffId === id ? 'button-primary' : 'button-ghost'}`}
-                            onClick={() => setStaffId(id)}
+                            aria-pressed={staffId === 'any'}
+                            className={`button ${staffId === 'any' ? 'button-primary' : 'button-ghost'}`}
+                            onClick={() => setStaffId('any')}
                           >
-                            {name}
+                            {t('booking.firstAvailable')}
                           </button>
-                        ))}
-                      </div>
+                          {staffOptions.map(([id, name]) => (
+                            <button
+                              key={id}
+                              type="button"
+                              aria-pressed={staffId === id}
+                              className={`button ${staffId === id ? 'button-primary' : 'button-ghost'}`}
+                              onClick={() => setStaffId(id)}
+                            >
+                              {name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         {visibleSlots.map((slot) => (
                           <button
                             key={`${slot.staffId}-${slot.startsAt}`}
                             type="button"
+                            aria-pressed={
+                              selectedSlot?.staffId === slot.staffId &&
+                              selectedSlot.startsAt === slot.startsAt
+                            }
                             className={`time-slot ${selectedSlot?.staffId === slot.staffId && selectedSlot.startsAt === slot.startsAt ? 'time-slot-active' : ''}`}
-                            onClick={() => setSelectedSlot(slot)}
+                            onClick={() => {
+                              setSelectedSlot(slot)
+                              setFormError('')
+                            }}
                           >
                             {slotTime(slot)}
-                            <span className="block text-[10px]">{slot.staffName}</span>
+                            {staffId !== 'any' && (
+                              <span className="block text-xs">{slot.staffName}</span>
+                            )}
                           </button>
                         ))}
                       </div>
@@ -246,37 +343,54 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
               )}
             </BookingSection>
 
-            {!business.isDemo && (
+            {!business.isDemo && selectedSlot && (
               <BookingSection icon={UserRound} title={t('booking.contactTitle')}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <ContactInput
-                    label={t('booking.name')}
-                    value={contact.name}
-                    onChange={(name) => setContact({ ...contact, name })}
-                  />
-                  <ContactInput
-                    label={t('booking.email')}
-                    type="email"
-                    value={contact.email}
-                    onChange={(email) => setContact({ ...contact, email })}
-                  />
-                  <ContactInput
-                    label={t('booking.phone')}
-                    value={contact.phone}
-                    onChange={(phone) => setContact({ ...contact, phone })}
-                  />
-                  <ContactInput
-                    label={t('booking.notes')}
-                    value={contact.notes}
-                    onChange={(notes) => setContact({ ...contact, notes })}
-                  />
-                </div>
-                {!user && (
-                  <p className="mt-4 text-sm font-bold text-amber-700">
-                    {t('booking.signInRequired')}{' '}
-                    <Link className="text-indigo-600 underline" to="/login">
-                      {t('booking.signIn')}
-                    </Link>
+                {user ? (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <ContactInput
+                        label={t('booking.name')}
+                        value={contact.name}
+                        autoComplete="name"
+                        error={contactIssues.name ? t('booking.invalidName') : undefined}
+                        maxLength={120}
+                        onChange={(name) => setContact({ ...contact, name })}
+                      />
+                      <ContactInput
+                        label={t('booking.email')}
+                        type="email"
+                        autoComplete="email"
+                        error={contactIssues.email ? t('booking.invalidEmail') : undefined}
+                        maxLength={254}
+                        value={contact.email}
+                        onChange={(email) => setContact({ ...contact, email })}
+                      />
+                    </div>
+                    <details className="mt-4">
+                      <summary className="cursor-pointer font-semibold">
+                        {t('booking.optionalContact')}
+                      </summary>
+                      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                        <ContactInput
+                          label={t('booking.phone')}
+                          value={contact.phone}
+                          type="tel"
+                          autoComplete="tel"
+                          maxLength={30}
+                          onChange={(phone) => setContact({ ...contact, phone })}
+                        />
+                        <ContactInput
+                          label={t('booking.notes')}
+                          value={contact.notes}
+                          maxLength={1000}
+                          onChange={(notes) => setContact({ ...contact, notes })}
+                        />
+                      </div>
+                    </details>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                    {t('booking.signInRequired')}
                   </p>
                 )}
               </BookingSection>
@@ -294,11 +408,21 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
               />
               <SummaryRow
                 label={t('booking.date')}
-                value={business.isDemo ? t('booking.demoDateShort') : date}
+                value={
+                  business.isDemo
+                    ? t('booking.demoDateShort')
+                    : date
+                      ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
+                          new Date(`${date}T12:00:00`)
+                        )
+                      : '—'
+                }
               />
               <SummaryRow
                 label={t('booking.time')}
-                value={business.isDemo ? demoTime : selectedSlot ? slotTime(selectedSlot) : '—'}
+                value={
+                  business.isDemo ? (demoTime ?? '—') : selectedSlot ? slotTime(selectedSlot) : '—'
+                }
               />
             </dl>
             <div className="mt-6 flex items-center justify-between border-t border-slate-200 pt-5 dark:border-slate-700">
@@ -307,20 +431,41 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                 {selectedService ? formatServicePrice(selectedService, i18n.language) : '—'}
               </span>
             </div>
-            <button
-              type="button"
-              className="button button-primary button-large mt-6 w-full"
-              disabled={business.isDemo || !selectedSlot || bookingMutation.isPending}
-              onClick={submitBooking}
-            >
-              {bookingMutation.isPending ? t('booking.creating') : t('booking.confirm')}
-            </button>
+            {!business.isDemo && selectedSlot && !user && !isAuthLoading ? (
+              <Link
+                to="/login"
+                state={loginState}
+                className="button button-primary button-large mt-6 w-full"
+              >
+                {t('booking.signIn')}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="button button-primary button-large mt-6 w-full"
+                disabled={
+                  business.isDemo || !selectedSlot || isAuthLoading || bookingMutation.isPending
+                }
+                onClick={submitBooking}
+              >
+                {bookingMutation.isPending ? t('booking.creating') : t('booking.confirm')}
+              </button>
+            )}
+            {!business.isDemo && !selectedSlot && (
+              <p className="mt-3 text-center text-sm text-slate-600 dark:text-slate-300">
+                {t('booking.chooseTimeHint')}
+              </p>
+            )}
             {business.isDemo && (
               <p className="mt-3 text-center text-xs text-amber-700">
                 {t('booking.demoWriteDisabled')}
               </p>
             )}
-            {formError && <p className="mt-3 text-sm font-bold text-red-600">{formError}</p>}
+            {formError && (
+              <p role="alert" className="mt-3 text-sm font-bold text-red-600">
+                {formError}
+              </p>
+            )}
           </aside>
         </div>
       </div>
@@ -379,6 +524,7 @@ function ChoiceButton({
   return (
     <button
       type="button"
+      aria-pressed={active}
       className={`choice-card ${active ? 'choice-card-active' : ''}`}
       onClick={onClick}
     >
@@ -391,12 +537,18 @@ function ContactInput({
   label,
   value,
   onChange,
+  autoComplete,
+  error,
+  maxLength,
   type = 'text'
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   type?: string
+  autoComplete?: string
+  error?: string | undefined
+  maxLength: number
 }) {
   return (
     <label>
@@ -405,10 +557,14 @@ function ContactInput({
         <input
           className="form-input"
           type={type}
+          autoComplete={autoComplete}
+          aria-invalid={Boolean(error)}
+          maxLength={maxLength}
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
       </span>
+      {error && <span className="mt-1 block text-sm font-semibold text-red-600">{error}</span>}
     </label>
   )
 }

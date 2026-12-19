@@ -1,5 +1,36 @@
 import { expect, test } from '@playwright/test'
 
+test('booking demo clearly reflects the selected time without creating a reservation', async ({
+  page
+}) => {
+  await page.goto('/b/alley-barber/book')
+  const time = page.getByRole('button', { name: '11:30', exact: true })
+  await expect(time).toHaveAttribute('aria-pressed', 'false')
+  await time.click()
+  await expect(time).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('aside dd').filter({ hasText: '11:30' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Randevuyu onayla' })).toBeDisabled()
+})
+
+test('light theme survives reload and customer appointments lead to login', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/')
+  const theme = page.getByRole('combobox', { name: 'Görünüm' })
+  await expect(page.locator('html')).toHaveClass('dark')
+  await theme.selectOption('light')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+  await page.reload()
+  await expect(theme).toHaveValue('light')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+
+  const appointments = page.getByRole('link', { name: 'Randevularım', exact: true })
+  if (!(await appointments.isVisible())) {
+    await page.getByRole('button', { name: 'Menüyü aç veya kapat' }).click()
+  }
+  await appointments.click()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
 test('landing and authentication entry points are usable', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('h1')).toBeVisible()
