@@ -3,16 +3,28 @@ import { ArrowLeft, CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { appointmentTransitions, type AppointmentStatus } from '@/core/domain/appointment-status'
+import { hasBusinessPermission } from '@/core/permissions/permissions'
+import { useAuth } from '@/features/auth/auth-context'
 import {
   changeAppointmentStatus,
   getBusinessAppointments
 } from '@/features/booking/data/booking.repository'
+import { getBusinessMembership } from '@/features/businesses/data/business-membership.repository'
 import { PageLoader } from '@/shared/components/page-loader'
 
 export default function BusinessAppointmentsPage() {
   const { businessId = '' } = useParams()
+  const { user } = useAuth()
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
+  const membership = useQuery({
+    queryKey: ['business-membership', businessId, user?.id],
+    queryFn: () => getBusinessMembership(businessId, user?.id ?? ''),
+    enabled: businessId !== 'demo' && Boolean(user?.id),
+    retry: false
+  }).data
+  const canUpdate = hasBusinessPermission(membership, 'appointments.update')
+  const canCancel = hasBusinessPermission(membership, 'appointments.cancel')
   const appointmentsQuery = useQuery({
     queryKey: ['business-appointments', businessId],
     queryFn: () => getBusinessAppointments(businessId),
@@ -25,6 +37,9 @@ export default function BusinessAppointmentsPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['business-appointments', businessId] })
       void queryClient.invalidateQueries({ queryKey: ['availability'] })
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['business-appointments', businessId] })
     }
   })
   if (businessId !== 'demo' && appointmentsQuery.isLoading) return <PageLoader />
@@ -76,22 +91,24 @@ export default function BusinessAppointmentsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {appointmentTransitions[appointment.status].map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      className="button button-ghost border border-slate-200"
-                      disabled={statusMutation.isPending}
-                      onClick={() => statusMutation.mutate({ id: appointment.id, status })}
-                    >
-                      {t(`appointments.actions.${status}`)}
-                    </button>
-                  ))}
+                  {appointmentTransitions[appointment.status]
+                    .filter((status) => canUpdate || (status === 'CANCELLED' && canCancel))
+                    .map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        className="button button-ghost border border-slate-200"
+                        disabled={statusMutation.isPending}
+                        onClick={() => statusMutation.mutate({ id: appointment.id, status })}
+                      >
+                        {t(`appointments.actions.${status}`)}
+                      </button>
+                    ))}
                 </div>
               </div>
             </article>
           ))}
-          {appointments.length === 0 && (
+          {!appointmentsQuery.isError && appointments.length === 0 && (
             <div className="panel py-12 text-center">
               <CalendarDays className="mx-auto size-10 text-slate-300" />
               <p className="mt-3 font-black">{t('appointments.empty')}</p>

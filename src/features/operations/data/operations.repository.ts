@@ -156,6 +156,8 @@ export async function setReviewPublished(reviewId: string, isPublished: boolean)
     .from('reviews')
     .update({ is_published: isPublished })
     .eq('id', reviewId)
+    .select('id')
+    .single()
   if (error)
     throw new AppError('TENANT_ACCESS_DENIED', 'Değerlendirme durumu güncellenemedi.', error)
 }
