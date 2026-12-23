@@ -85,3 +85,23 @@ uygulanmaz; önce yeni bir projede doğrulanır.
 - Database parolası veya server secret sızarsa hemen rotate edilir.
 - Rotasyon sonrası Netlify environment, CI secret ve server tarafı entegrasyonları güncellenir.
 - Eski değerle erişimin başarısız olduğu doğrulanır.
+# Randevu e-postası gönderimi
+
+Randevu e-postaları Supabase Auth SMTP ayarından bağımsızdır. Resend'de doğrulanmış `doganalican46.dev` alan adına sınırlı **Sending access** anahtarını Supabase Vault'ta `appointment_resend_api_key` adıyla saklayın. Gönderen `randevu@doganalican46.dev` adresidir.
+
+Migration sonrasında, alıcısı test ekibine ait doğrulanmış bir hesapla dört olayı deneyin. İşleyiciyi SQL Editor'dan yalnızca test adresine sınırlı çağırın. İlk çağrı bir gönderim kaydı ayırır. Sonraki çağrı ayrılmış kaydı Resend'e gönderir ve sıradaki e-postayı ayırır.
+
+```sql
+select private.process_appointment_email_queue('test-address@example.com');
+```
+
+`notification_outbox` içinde `appointment_mail_` olaylarının `sent` durumuna geçtiğini, tekrar çağrıda aynı satırın yeniden gönderilmediğini ve test gelen kutusunda her olayın yalnızca bir kez göründüğünü kontrol edin. `sent` durumu Resend'in isteği kabul ettiğini gösterir. Teslimatı Resend ve test posta kutusundan doğrulayın. Hatırlatmayı denemek için test kaydının `next_attempt_at` zamanını öne alın.
+
+Canlı test başarılı olduktan sonra işleyiciyi etkinleştirin.
+
+```sql
+select cron.schedule('appointment-email-delivery', '* * * * *',
+  'select private.process_appointment_email_queue()');
+```
+
+İşleyici UTC günü başına en fazla 80 yeni e-postayı işleme alır. Her outbox kaydı Resend'e sabit bir idempotency anahtarıyla gider. Belirsiz sonuçlar en fazla beş deneme ve 23 saatle sınırlıdır. Kalıcı hatalarda `failed` durumunu ve `last_error` kodunu inceleyin. Gönderimi durdurmak için `select cron.unschedule('appointment-email-delivery');` çalıştırın.
