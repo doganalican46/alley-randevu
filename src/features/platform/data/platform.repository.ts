@@ -184,7 +184,12 @@ export async function updatePlatformBusinessStatus(
   status: BusinessStatus
 ): Promise<void> {
   const client = requireClient()
-  const { error } = await client.from('businesses').update({ status }).eq('id', businessId)
+  const { error } = await client
+    .from('businesses')
+    .update({ status })
+    .eq('id', businessId)
+    .select('id')
+    .single()
   if (error) throw new AppError('TENANT_ACCESS_DENIED', 'İşletme durumu güncellenemedi.', error)
 }
 

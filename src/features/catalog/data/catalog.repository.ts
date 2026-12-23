@@ -104,6 +104,8 @@ export async function setBranchActive(
     .update({ is_active: isActive })
     .eq('business_id', businessId)
     .eq('id', branchId)
+    .select('id')
+    .single()
 
   if (error) throw new AppError('AUTHORIZATION_ERROR', 'Şube güncellenemedi.', error)
 }
@@ -119,6 +121,8 @@ export async function setServiceActive(
     .update({ is_active: isActive })
     .eq('business_id', businessId)
     .eq('id', serviceId)
+    .select('id')
+    .single()
 
   if (error) throw new AppError('AUTHORIZATION_ERROR', 'Hizmet güncellenemedi.', error)
 }

@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(24);
 
 insert into auth.users (id, email)
 values
@@ -277,6 +277,40 @@ select lives_ok(
     'Second Customer'
   )$$,
   'another authenticated customer can book the released slot'
+);
+
+set local request.jwt.claim.sub = '51111111-1111-1111-1111-111111111111';
+
+create temporary table owner_booking_test as
+select public.create_customer_appointment(
+  'booking-tenant',
+  'e1000000-0000-0000-0000-000000000001',
+  'e2000000-0000-0000-0000-000000000001',
+  (select staff_id from booking_test_slot),
+  (select starts_at + interval '120 minutes' from booking_test_slot),
+  'Booking Owner'
+) as id;
+
+select lives_ok(
+  $$select public.change_appointment_status((select id from owner_booking_test), 'CONFIRMED')$$,
+  'an owner can approve their own booking using business permissions'
+);
+select lives_ok(
+  $$select public.change_appointment_status((select id from owner_booking_test), 'CHECKED_IN')$$,
+  'the owner can check in their own confirmed booking'
+);
+select lives_ok(
+  $$select public.change_appointment_status((select id from owner_booking_test), 'IN_PROGRESS')$$,
+  'the owner can start their own checked-in booking'
+);
+select lives_ok(
+  $$select public.change_appointment_status((select id from owner_booking_test), 'COMPLETED')$$,
+  'the owner can complete their own booking'
+);
+select results_eq(
+  $$select status::text from public.appointments where id = (select id from owner_booking_test)$$,
+  array['COMPLETED'],
+  'the final status is persisted'
 );
 
 select * from finish();

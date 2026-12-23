@@ -74,6 +74,8 @@ export async function setCustomerActive(customerId: string, isActive: boolean): 
     .from('business_customers')
     .update({ is_active: isActive })
     .eq('id', customerId)
+    .select('id')
+    .single()
   if (error) throw new AppError('TENANT_ACCESS_DENIED', 'Müşteri durumu güncellenemedi.', error)
 }
 

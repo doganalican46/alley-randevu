@@ -73,6 +73,8 @@ export async function setStaffActive(
     .update({ is_active: isActive, is_bookable: isActive })
     .eq('business_id', businessId)
     .eq('id', staffId)
+    .select('id')
+    .single()
   if (error) throw new AppError('AUTHORIZATION_ERROR', 'Personel güncellenemedi.', error)
 }
 
