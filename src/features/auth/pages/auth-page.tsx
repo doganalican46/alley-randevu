@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { env } from '@/core/config/env'
 import { AppError } from '@/core/errors/app-error'
 import { useAuth } from '@/features/auth/auth-context'
+import { authRepository } from '@/features/auth/data/auth.repository'
 import { rememberCustomerReturn } from '@/features/auth/data/booking-return'
 
 interface AuthValues {
@@ -23,6 +24,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [showPassword, setShowPassword] = useState(false)
+  const [sendingLink, setSendingLink] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const authSchema = useMemo(
     () =>
@@ -35,6 +37,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   )
   const {
     register,
+    getValues,
+    trigger,
     handleSubmit,
     formState: { errors, isSubmitting }
   } = useForm<AuthValues>({
@@ -77,6 +81,21 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       }
     } catch (error) {
       setFeedback(error instanceof AppError ? error.message : t('auth.genericError'))
+    }
+  }
+
+  async function sendCustomerLink() {
+    if (sendingLink || !(await trigger('email'))) return
+    setSendingLink(true)
+    setFeedback(null)
+    rememberCustomerReturn(redirectPath)
+    try {
+      await authRepository.sendBookingLink(getValues('email').trim())
+      setFeedback(t('auth.customerLinkSent'))
+    } catch {
+      setFeedback(t('booking.emailLinkError'))
+    } finally {
+      setSendingLink(false)
     }
   }
 
@@ -182,6 +201,16 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                     ? t('auth.createAccount')
                     : t('auth.signIn')}
               </button>
+              {isCustomerLogin && (
+                <button
+                  type="button"
+                  className="button button-ghost w-full"
+                  disabled={sendingLink || isSubmitting}
+                  onClick={() => void sendCustomerLink()}
+                >
+                  {t(sendingLink ? 'booking.emailLinkSending' : 'auth.customerLink')}
+                </button>
+              )}
             </form>
             <p className="mt-7 text-center text-sm text-slate-500">
               {isRegister ? t('auth.hasAccount') : t('auth.noAccount')}{' '}
