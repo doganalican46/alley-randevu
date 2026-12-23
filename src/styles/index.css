@@ -434,8 +434,8 @@ button:disabled {
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+.dark {
+  &:root {
     color-scheme: dark;
     --color-canvas: #070b16;
   }

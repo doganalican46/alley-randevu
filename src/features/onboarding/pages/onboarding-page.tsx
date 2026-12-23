@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Building2, Check, Link2, MapPin, ShieldCheck } from 'lucide-react'
+import { Building2, Check, Link2, Mail, MapPin, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -12,9 +12,11 @@ import {
 } from '@/features/onboarding/model/onboarding.schema'
 import { onboardBusiness } from '@/features/onboarding/services/onboarding.service'
 import { BrandMark } from '@/shared/components/brand-mark'
+import { useAuth } from '@/features/auth/auth-context'
 
 export default function OnboardingPage() {
   const { t } = useTranslation()
+  const { user } = useAuth()
   const navigate = useNavigate()
   const [feedback, setFeedback] = useState<string | null>(null)
   const slugEditedRef = useRef(false)
@@ -51,28 +53,30 @@ export default function OnboardingPage() {
       <div className="mx-auto max-w-6xl">
         <BrandMark />
         <div className="mt-7 grid min-w-0 gap-6 sm:mt-10 lg:grid-cols-[.78fr_1.22fr] lg:gap-8">
-          <aside className="min-w-0 rounded-[1.5rem] bg-slate-950 p-6 text-white sm:rounded-[2rem] sm:p-10">
-            <span className="demo-pill !bg-indigo-500/20 !text-indigo-200">
+          <aside className="min-w-0 rounded-[1.5rem] border border-indigo-100 bg-indigo-50 p-6 text-slate-950 sm:rounded-[2rem] sm:p-10 dark:border-slate-800 dark:bg-slate-950 dark:text-white">
+            <span className="demo-pill !bg-indigo-100 !text-indigo-800 dark:!bg-indigo-500/20 dark:!text-indigo-200">
               {t('onboarding.stepLabel')}
             </span>
             <h1 className="mt-5 text-3xl font-black leading-tight tracking-[-0.04em] sm:mt-6 sm:text-4xl">
               {t('onboarding.title')}
             </h1>
-            <p className="mt-4 leading-7 text-slate-300">{t('onboarding.description')}</p>
+            <p className="mt-4 leading-7 text-slate-700 dark:text-slate-300">
+              {t('onboarding.description')}
+            </p>
             <div className="mt-8 space-y-4 sm:mt-10 sm:space-y-5">
               {(['tenant', 'owner', 'branch'] as const).map((key) => (
                 <div key={key} className="flex gap-3">
-                  <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-emerald-500/20 text-emerald-300">
+                  <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                     <Check className="size-3.5" strokeWidth={3} />
                   </span>
-                  <p className="text-sm font-semibold text-slate-200">
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                     {t(`onboarding.benefits.${key}`)}
                   </p>
                 </div>
               ))}
             </div>
-            <div className="mt-8 flex items-start gap-3 border-t border-white/10 pt-6 text-sm leading-6 text-slate-400 sm:mt-12 sm:pt-7">
-              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-indigo-300" />
+            <div className="mt-8 flex items-start gap-3 border-t border-indigo-200 pt-6 text-sm leading-6 text-slate-600 sm:mt-12 sm:pt-7 dark:border-white/10 dark:text-slate-400">
+              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-indigo-700 dark:text-indigo-300" />
               <span>{t('onboarding.securityNote')}</span>
             </div>
           </aside>
@@ -87,6 +91,15 @@ export default function OnboardingPage() {
               onSubmit={handleSubmit(onSubmit)}
               noValidate
             >
+              {user?.email && (
+                <OnboardingField
+                  icon={Mail}
+                  label={t('workspace.ownerEmail')}
+                  hint={t('workspace.ownerEmailHint')}
+                >
+                  <input className="form-input" type="email" value={user.email} readOnly />
+                </OnboardingField>
+              )}
               <OnboardingField
                 icon={Building2}
                 label={t('onboarding.businessName')}

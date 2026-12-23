@@ -2,7 +2,10 @@ const storageKey = 'alley-auth-customer-return'
 const maxAge = 60 * 60 * 1000
 
 export function isCustomerReturnPath(path: string): boolean {
-  return /^\/(?:b\/[a-z0-9-]+\/book|app\/appointments)(?:\?[^#]*)?$/.test(path)
+  return (
+    /^\/(?:b\/[a-z0-9-]+\/book|app\/appointments)(?:\?[^#]*)?$/.test(path) ||
+    /^\/staff-invite\/[a-f0-9-]{36}$/i.test(path)
+  )
 }
 
 export function rememberCustomerReturn(path: string): void {

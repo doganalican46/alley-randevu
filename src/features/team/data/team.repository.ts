@@ -116,10 +116,14 @@ export async function saveWorkingHour(input: {
 
 export async function deleteWorkingHour(businessId: string, hourId: string): Promise<void> {
   const client = requireClient()
-  const { error } = await client
+  const { data, error } = await client
     .from('staff_working_hours')
     .delete()
     .eq('business_id', businessId)
     .eq('id', hourId)
-  if (error) throw new AppError('AUTHORIZATION_ERROR', 'Çalışma saati kaldırılamadı.', error)
+    .select('id')
+    .maybeSingle()
+  if (error || !data) {
+    throw new AppError('AUTHORIZATION_ERROR', 'Çalışma saati kaldırılamadı.', error)
+  }
 }

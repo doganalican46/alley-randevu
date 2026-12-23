@@ -8,6 +8,21 @@ export interface BusinessMembership {
   permissions: Permission[]
 }
 
+export async function listBusinessWorkspaces(userId: string) {
+  const client = getSupabaseClient()
+  if (!client) throw new AppError('NETWORK_ERROR', 'Supabase bağlantısı bulunamadı.')
+  const { data, error } = await client
+    .from('business_members')
+    .select('business_id, role, businesses(name)')
+    .eq('user_id', userId)
+    .eq('is_active', true)
+    .order('business_id')
+  if (error) throw new AppError('TENANT_ACCESS_DENIED', 'İşletme erişimi doğrulanamadı.', error)
+  return data.flatMap(({ business_id, role, businesses }) =>
+    businesses ? [{ id: business_id, name: businesses.name, role }] : []
+  )
+}
+
 export async function getBusinessMembership(
   businessId: string,
   userId: string

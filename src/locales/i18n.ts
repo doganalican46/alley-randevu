@@ -17,6 +17,20 @@ const resources = {
         configure: 'Supabase bağlantısı bekleniyor'
       },
       theme: { label: 'Görünüm', system: 'Sistem', light: 'Açık', dark: 'Koyu' },
+      workspace: {
+        title: 'İşletmelerim',
+        empty:
+          'Bu hesabın henüz bağlı olduğu bir işletme yok. İşletme sahibiysen yeni bir çalışma alanı oluşturabilirsin.',
+        create: 'İşletme oluştur',
+        loginTitle: 'İşletme hesabına giriş yap',
+        loginDescription: 'İşletme sahibi veya ekip üyesi hesabınla giriş yap.',
+        signedInAs: 'Açık oturum:',
+        sessionAccount: 'Oturum hesabı',
+        signOut: 'Çıkış yap',
+        signOutError: 'Çıkış yapılamadı. Tekrar dene.',
+        ownerEmail: 'İşletme sahibinin giriş e-postası',
+        ownerEmailHint: 'İşletme paneline bu hesapla giriş yapacaksın.'
+      },
       auth: {
         home: 'Ana sayfa',
         panelTitle: 'Gününüzü yeniden kazanın.',
@@ -59,6 +73,7 @@ const resources = {
         formTitle: 'Temel bilgileri tamamla',
         defaultBranch: 'Merkez Şube',
         businessName: 'İşletme adı',
+        businessNamePlaceholder: 'Örn. Alley Kuaför',
         businessSlug: 'Randevu bağlantısı',
         slugHint: 'Müşterilerin seni bu kısa bağlantıyla bulacak.',
         branchName: 'İlk şube adı',
@@ -341,6 +356,18 @@ const resources = {
         demoDisabled: 'Demo görünümünde veri yazma işlemleri devre dışıdır.',
         permissionDisabled: 'Bu işlem için şube veya hizmet yönetme yetkisi gerekiyor.'
       },
+      staffInvite: {
+        title: 'Çalışan daveti',
+        description: 'Daveti kabul etmek için davetin gönderildiği e-posta adresiyle giriş yap.',
+        accept: 'Daveti kabul et',
+        register: 'Hesap oluştur',
+        acceptError: 'Davet kabul edilemedi. E-posta adresini doğrula veya yeni bir bağlantı iste.',
+        email: 'Çalışanın e-postası',
+        create: 'Davet bağlantısı oluştur',
+        link: 'Davet bağlantısı',
+        share: 'Bağlantıyı çalışanla paylaş. Bağlantı 48 saat geçerlidir.',
+        createError: 'Davet bağlantısı oluşturulamadı.'
+      },
       team: {
         kicker: 'Ekip yönetimi',
         title: 'Personel ve çalışma saatleri',
@@ -360,6 +387,7 @@ const resources = {
         noTitle: 'Unvan belirtilmedi',
         servicesTitle: 'Hizmet atamaları',
         hoursTitle: 'Çalışma saatleri',
+        unknownBranch: 'Şube bilgisi bulunamadı',
         noServices: 'Önce hizmet kataloğuna hizmet ekleyin.',
         saveServices: 'Hizmet atamalarını kaydet',
         branch: 'Şube',
@@ -566,6 +594,20 @@ const resources = {
         configure: 'Waiting for Supabase configuration'
       },
       theme: { label: 'Appearance', system: 'System', light: 'Light', dark: 'Dark' },
+      workspace: {
+        title: 'My businesses',
+        empty:
+          'This account is not linked to a business yet. If you own a business, you can create a workspace.',
+        create: 'Create business',
+        loginTitle: 'Sign in to your business account',
+        loginDescription: 'Sign in with your owner or team member account.',
+        signedInAs: 'Signed in as:',
+        sessionAccount: 'Current account',
+        signOut: 'Sign out',
+        signOutError: 'Could not sign out. Try again.',
+        ownerEmail: 'Business owner sign-in email',
+        ownerEmailHint: 'Use this account to sign in to the business dashboard.'
+      },
       auth: {
         home: 'Home',
         panelTitle: 'Take back your day.',
@@ -608,6 +650,7 @@ const resources = {
         formTitle: 'Complete the basics',
         defaultBranch: 'Main Branch',
         businessName: 'Business name',
+        businessNamePlaceholder: 'E.g. Alley Salon',
         businessSlug: 'Booking link',
         slugHint: 'Customers will find you using this short link.',
         branchName: 'First branch name',
@@ -885,6 +928,18 @@ const resources = {
         demoDisabled: 'Data changes are disabled in demo mode.',
         permissionDisabled: 'Branch or service management permission is required.'
       },
+      staffInvite: {
+        title: 'Staff invitation',
+        description: 'Sign in with the invited email address to accept.',
+        accept: 'Accept invitation',
+        register: 'Create an account',
+        acceptError: 'Could not accept the invitation. Verify your email or request a new link.',
+        email: 'Staff email',
+        create: 'Create invitation link',
+        link: 'Invitation link',
+        share: 'Share this link with the staff member. The link expires in 48 hours.',
+        createError: 'Could not create an invitation link.'
+      },
       team: {
         kicker: 'Team management',
         title: 'Staff and working hours',
@@ -903,6 +958,7 @@ const resources = {
         noTitle: 'No title provided',
         servicesTitle: 'Service assignments',
         hoursTitle: 'Working hours',
+        unknownBranch: 'Branch unavailable',
         noServices: 'Add services to the catalog first.',
         saveServices: 'Save service assignments',
         branch: 'Branch',

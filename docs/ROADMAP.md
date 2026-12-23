@@ -50,3 +50,16 @@
 ## Henüz geliştirilmedi
 
 Harici ödeme/bildirim sağlayıcıları, gerçek cihaz PWA QA'sı, Capacitor native projeleri ve gelişmiş entegrasyonlar.
+
+## Teknik borç ve yayın koşulları
+
+| Öncelik | Borç | Kapatma ölçütü |
+| --- | --- | --- |
+| Yüksek | Yayındaki yorumlardan müşteri ve randevu kimliklerinin okunabilmesi | Anonim erişim yalnızca gerekli yorum alanlarına izin verir. Kimlik alanları için erişim reddi veritabanı testiyle doğrulanır. |
+| Yüksek | Kayıt ve rezervasyonda KVKK aydınlatması | Veri sorumlusu rolleri ve veri envanteri netleşir. Aydınlatma, veri alınırken erişilebilir olur. Varsa mağaza beyanları aynı envanterle karşılaştırılır. |
+| Yüksek | Hizmet sağlayıcı bölgeleri ve yurt dışı aktarımının doğrulanması | Supabase, Netlify, GitHub yedekleri ve e-posta için bölgeler, veri türleri, alt işleyenler, saklama ve KVKK m.9 dayanağı belgelenir. |
+| Orta | Telif ve hukuka aykırı içerik başvuruları | Başvuru kanalı, inceleme ve yayından kaldırma kayıtları oluşturulur. 5651 kapsamı, BTK bildirim durumu ve trafik bilgisi saklama yükümlülüğü doğrulanır. |
+| Orta | Ticari elektronik ileti | Gönderim açılmadan önce kanal bazlı izin kanıtı, uygulanabilir İYS akışı, gönderici bilgileri ve ret sonrası gönderim engeli doğrulanır. |
+| Orta | Deneme ve ücretli abonelik koşulları | Deneme sonu davranışı kayıt öncesinde açıklanır. Ücretli akış açılırsa fiyat, yenileme, iptal, cayma ve ödeme onayı doğrulanır. |
+
+Çalışan daveti ve kişisel çalışma saatleri için doğrulanmış hesap eşleştirmesi, veritabanında çalışan profiline bağlı yazma yetkisi ve iki ayrı çalışan hesabıyla izin testi gerekiyor.

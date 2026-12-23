@@ -16,12 +16,15 @@ test('light theme survives reload and customer appointments lead to login', asyn
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')
   const theme = page.getByRole('combobox', { name: 'Görünüm' })
+  const preview = page.getByTestId('hero-dashboard-preview')
   await expect(page.locator('html')).toHaveClass('dark')
+  await expect(preview).toHaveCSS('background-color', 'rgba(15, 23, 42, 0.92)')
   await theme.selectOption('light')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
   await page.reload()
   await expect(theme).toHaveValue('light')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+  await expect(preview).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.92)')
 
   const appointments = page.getByRole('link', { name: 'Randevularım', exact: true })
   if (!(await appointments.isVisible())) {
@@ -29,6 +32,19 @@ test('light theme survives reload and customer appointments lead to login', asyn
   }
   await appointments.click()
   await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: 'Hesabına giriş yap' })).toBeVisible()
+})
+
+test('business login from the home page has its own sign-in screen', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const login = page.locator('header').getByRole('link', { name: 'Giriş yap', exact: true })
+  if (!(await login.isVisible())) {
+    await page.getByRole('button', { name: 'Menüyü aç veya kapat' }).click()
+  }
+  await login.click()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: 'İşletme hesabına giriş yap' })).toBeVisible()
 })
 
 test('landing and authentication entry points are usable', async ({ page }) => {
@@ -66,6 +82,12 @@ test('SPA routes return the application shell', async ({ page }) => {
 
   await page.goto('/business/demo')
   await expect(page.getByRole('heading', { name: 'İşletme özeti' })).toBeVisible()
+})
+
+test('team schedule shows the branch and keeps demo removal disabled', async ({ page }) => {
+  await page.goto('/business/demo/team')
+  await expect(page.getByText('Merkez Şube · Pazartesi · 09:00–18:00')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Çalışma saatini kaldır' })).toBeDisabled()
 })
 
 test('dashboard navigation exposes working actions instead of disabled placeholders', async ({
