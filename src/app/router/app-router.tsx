@@ -18,6 +18,10 @@ const BusinessDashboardPage = lazy(
 const OnboardingPage = lazy(() => import('@/features/onboarding/pages/onboarding-page'))
 const CatalogPage = lazy(() => import('@/features/catalog/pages/catalog-page'))
 const TeamPage = lazy(() => import('@/features/team/pages/team-page'))
+const StaffInvitePage = lazy(() => import('@/features/team/pages/staff-invite-page'))
+const BusinessWorkspacesPage = lazy(
+  () => import('@/features/businesses/pages/business-workspaces-page')
+)
 const BusinessSettingsPage = lazy(
   () => import('@/features/businesses/pages/business-settings-page')
 )
@@ -46,6 +50,15 @@ export function AppRouter() {
           <Route index element={<LandingPage />} />
           <Route path="login" element={<AuthPage mode="login" />} />
           <Route path="register" element={<AuthPage mode="register" />} />
+          <Route path="staff-invite/:invitationId" element={<StaffInvitePage />} />
+          <Route
+            path="workspaces"
+            element={
+              <AuthGuard>
+                <BusinessWorkspacesPage />
+              </AuthGuard>
+            }
+          />
           <Route path="auth/callback" element={<AuthCallbackPage />} />
           <Route path="b/:slug" element={<BusinessPublicPage />} />
           <Route path="b/:slug/book" element={<BookingPage />} />
@@ -81,9 +94,7 @@ export function AppRouter() {
           path="business/:businessId/team"
           element={
             <BusinessAccessGuard>
-              <BusinessPermissionGuard permissions={['staff.manage']}>
-                <TeamPage />
-              </BusinessPermissionGuard>
+              <TeamPage />
             </BusinessAccessGuard>
           }
         />

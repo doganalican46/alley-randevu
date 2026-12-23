@@ -1248,6 +1248,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_staff_invitation: { Args: { invitation_id: string }; Returns: string }
+      create_staff_invitation: {
+        Args: { target_business_id: string; target_staff_id: string; invite_email: string }
+        Returns: string
+      }
       change_appointment_status: {
         Args: {
           target_appointment_id: string

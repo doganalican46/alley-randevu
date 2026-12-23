@@ -11,6 +11,7 @@ import {
 } from '@/features/booking/data/booking.repository'
 import { submitAppointmentReview } from '@/features/operations/data/operations.repository'
 import { PageLoader } from '@/shared/components/page-loader'
+import { AccountIdentity } from '@/shared/components/account-identity'
 
 export default function CustomerAppointmentsPage() {
   const { user } = useAuth()
@@ -78,6 +79,7 @@ export default function CustomerAppointmentsPage() {
           <div>
             <p className="section-kicker">{t('appointments.customerKicker')}</p>
             <h1 className="mt-2 text-3xl font-black">{t('appointments.customerTitle')}</h1>
+            <AccountIdentity />
           </div>
           <Link className="button button-ghost" to="/">
             <LogIn className="size-4" /> {t('appointments.home')}

@@ -48,6 +48,22 @@ jobs:
       - run: npm ci
       - run: npx supabase start
       - run: npm run supabase:test
+      - name: Test employee invitation against local Supabase
+        shell: bash
+        run: |
+          supabase_env=$(npx supabase status -o env)
+          API_URL=$(sed -n 's/^API_URL="\([^"]*\)"$/\1/p' <<< "$supabase_env")
+          ANON_KEY=$(sed -n 's/^ANON_KEY="\([^"]*\)"$/\1/p' <<< "$supabase_env")
+          PUBLISHABLE_KEY=$(sed -n 's/^PUBLISHABLE_KEY="\([^"]*\)"$/\1/p' <<< "$supabase_env")
+          export STAFF_E2E_SUPABASE_URL="$API_URL"
+          export STAFF_E2E_SUPABASE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
+          test "$STAFF_E2E_SUPABASE_URL" = 'http://127.0.0.1:54321'
+          test -n "$STAFF_E2E_SUPABASE_KEY"
+          export VITE_SUPABASE_URL="$STAFF_E2E_SUPABASE_URL"
+          export VITE_SUPABASE_PUBLISHABLE_KEY="$STAFF_E2E_SUPABASE_KEY"
+          npx playwright install --with-deps chromium
+          npm run build
+          npm run test:e2e -- tests/e2e/staff-invitations.spec.ts --project=desktop-chromium
       - if: always()
         run: npx supabase stop --no-backup
 

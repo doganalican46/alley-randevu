@@ -48,7 +48,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     'from' in location.state &&
     typeof location.state.from === 'string'
       ? location.state.from
-      : '/onboarding'
+      : isRegister
+        ? '/onboarding'
+        : '/workspaces'
+  const isCustomerLogin =
+    !isRegister && (redirectPath.startsWith('/b/') || redirectPath.startsWith('/app/appointments'))
 
   useEffect(() => {
     if (session) navigate(redirectPath, { replace: true })
@@ -103,10 +107,18 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               {isRegister ? t('auth.registerKicker') : t('auth.loginKicker')}
             </p>
             <h1 className="mt-2 text-3xl font-black tracking-tight">
-              {isRegister ? t('auth.registerTitle') : t('auth.loginTitle')}
+              {isRegister
+                ? t('auth.registerTitle')
+                : isCustomerLogin
+                  ? t('auth.loginTitle')
+                  : t('workspace.loginTitle')}
             </h1>
             <p className="mt-3 text-slate-500">
-              {isRegister ? t('auth.registerDescription') : t('auth.loginDescription')}
+              {isRegister
+                ? t('auth.registerDescription')
+                : isCustomerLogin
+                  ? t('auth.loginDescription')
+                  : t('workspace.loginDescription')}
             </p>
 
             {!env.isSupabaseConfigured && (

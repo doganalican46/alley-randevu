@@ -38,7 +38,7 @@ const schedule = [
 export default function LandingPage() {
   return (
     <>
-      <section className="relative overflow-hidden px-5 pb-24 pt-16 sm:pt-24 lg:px-8 lg:pb-32">
+      <section className="relative overflow-hidden bg-indigo-50/60 px-5 pb-24 pt-16 sm:pt-24 lg:px-8 lg:pb-32 dark:bg-slate-950">
         <div className="hero-glow" aria-hidden="true" />
         <div className="mx-auto grid max-w-7xl items-center gap-16 lg:grid-cols-[1.02fr_.98fr]">
           <div className="relative z-10 max-w-2xl">

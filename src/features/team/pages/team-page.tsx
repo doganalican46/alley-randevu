@@ -28,6 +28,7 @@ import {
   type TeamSetup
 } from '@/features/team/data/team.repository'
 import { canManageTeam } from '@/features/team/model/team-permissions'
+import { StaffInviteForm } from '@/features/team/pages/staff-invite-form'
 import {
   staffSchema,
   workingHourSchema,
@@ -129,6 +130,9 @@ export default function TeamPage() {
   })
   const setup = isDemo ? demoSetup : teamQuery.data
   const canManage = !isDemo && canManageTeam(membershipQuery.data)
+  const visibleStaff = setup?.staff.filter(
+    (staff) => canManage || isDemo || (staff.is_active && staff.user_id === user?.id)
+  )
   const disabledReason = isDemo ? t('team.demoDisabled') : t('team.permissionDisabled')
   const staffForm = useForm<StaffFormValues>({
     resolver: zodResolver(staffSchema),
@@ -217,69 +221,82 @@ export default function TeamPage() {
           <Notice text={t('team.loadError')} tone="error" />
         )}
 
-        <section className="panel mt-8">
-          <div className="panel-header">
-            <div>
-              <h2 className="text-lg font-black">{t('team.addStaff')}</h2>
-              <p className="mt-1 text-sm text-slate-500">{t('team.addStaffDescription')}</p>
+        {(canManage || isDemo) && (
+          <section className="panel mt-8">
+            <div className="panel-header">
+              <div>
+                <h2 className="text-lg font-black">{t('team.addStaff')}</h2>
+                <p className="mt-1 text-sm text-slate-500">{t('team.addStaffDescription')}</p>
+              </div>
+              <UserRoundPlus className="size-6 text-indigo-500" />
             </div>
-            <UserRoundPlus className="size-6 text-indigo-500" />
-          </div>
-          <form
-            className="grid gap-4 pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
-            onSubmit={staffForm.handleSubmit((values) =>
-              createMutation.mutate({ businessId, ...values })
-            )}
-          >
-            <FormField
-              label={t('team.name')}
-              error={staffForm.formState.errors.displayName ? t('team.invalidField') : undefined}
+            <form
+              className="grid gap-4 pt-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+              onSubmit={staffForm.handleSubmit((values) =>
+                createMutation.mutate({ businessId, ...values })
+              )}
             >
-              <input className="form-input-wrap w-full" {...staffForm.register('displayName')} />
-            </FormField>
-            <FormField label={t('team.titleField')}>
-              <input className="form-input-wrap w-full" {...staffForm.register('title')} />
-            </FormField>
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={!canManage || createMutation.isPending}
-              title={!canManage ? disabledReason : undefined}
-            >
-              <Plus className="size-4" />
-              {createMutation.isPending ? t('team.saving') : t('team.createStaff')}
-            </button>
-          </form>
-        </section>
+              <FormField
+                label={t('team.name')}
+                error={staffForm.formState.errors.displayName ? t('team.invalidField') : undefined}
+              >
+                <input className="form-input-wrap w-full" {...staffForm.register('displayName')} />
+              </FormField>
+              <FormField label={t('team.titleField')}>
+                <input className="form-input-wrap w-full" {...staffForm.register('title')} />
+              </FormField>
+              <button
+                type="submit"
+                className="button button-primary"
+                disabled={!canManage || createMutation.isPending}
+                title={!canManage ? disabledReason : undefined}
+              >
+                <Plus className="size-4" />
+                {createMutation.isPending ? t('team.saving') : t('team.createStaff')}
+              </button>
+            </form>
+          </section>
+        )}
 
         <div className="mt-8 space-y-6">
-          {setup?.staff.map((staff) => (
-            <StaffCard
-              key={staff.id}
-              staff={staff}
-              services={setup.services}
-              branches={setup.branches}
-              assignedServiceIds={setup.staffServices
-                .filter((item) => item.staff_id === staff.id)
-                .map((item) => item.service_id)}
-              hours={setup.workingHours.filter((hour) => hour.staff_id === staff.id)}
-              canManage={canManage}
-              disabledReason={disabledReason}
-              isSaving={
-                statusMutation.isPending ||
-                servicesMutation.isPending ||
-                hourMutation.isPending ||
-                deleteHourMutation.isPending
-              }
-              onStatusChange={(isActive) => statusMutation.mutate({ staffId: staff.id, isActive })}
-              onServicesSave={(serviceIds) =>
-                servicesMutation.mutate({ staffId: staff.id, serviceIds })
-              }
-              onHourSave={(values) => hourMutation.mutate({ staffId: staff.id, ...values })}
-              onHourDelete={(hourId) => deleteHourMutation.mutate(hourId)}
-            />
-          ))}
-          {setup?.staff.length === 0 && (
+          {setup &&
+            visibleStaff?.map((staff) => (
+              <StaffCard
+                key={staff.id}
+                staff={staff}
+                services={setup.services}
+                branches={setup.branches}
+                assignedServiceIds={setup.staffServices
+                  .filter((item) => item.staff_id === staff.id)
+                  .map((item) => item.service_id)}
+                hours={setup.workingHours.filter((hour) => hour.staff_id === staff.id)}
+                canManage={canManage}
+                canEditHours={
+                  canManage || (!isDemo && staff.is_active && staff.user_id === user?.id)
+                }
+                invitation={
+                  canManage &&
+                  staff.is_active &&
+                  !staff.user_id && <StaffInviteForm businessId={businessId} staffId={staff.id} />
+                }
+                disabledReason={disabledReason}
+                isSaving={
+                  statusMutation.isPending ||
+                  servicesMutation.isPending ||
+                  hourMutation.isPending ||
+                  deleteHourMutation.isPending
+                }
+                onStatusChange={(isActive) =>
+                  statusMutation.mutate({ staffId: staff.id, isActive })
+                }
+                onServicesSave={(serviceIds) =>
+                  servicesMutation.mutate({ staffId: staff.id, serviceIds })
+                }
+                onHourSave={(values) => hourMutation.mutate({ staffId: staff.id, ...values })}
+                onHourDelete={(hourId) => deleteHourMutation.mutate(hourId)}
+              />
+            ))}
+          {visibleStaff?.length === 0 && (
             <div className="panel py-12 text-center">
               <UsersRound className="mx-auto size-10 text-slate-300" />
               <p className="mt-3 font-black">{t('team.noStaff')}</p>
@@ -298,6 +315,8 @@ function StaffCard({
   assignedServiceIds,
   hours,
   canManage,
+  canEditHours,
+  invitation,
   disabledReason,
   isSaving,
   onStatusChange,
@@ -311,6 +330,8 @@ function StaffCard({
   assignedServiceIds: string[]
   hours: StaffWorkingHour[]
   canManage: boolean
+  canEditHours: boolean
+  invitation: React.ReactNode
   disabledReason: string
   isSaving: boolean
   onStatusChange: (isActive: boolean) => void
@@ -423,15 +444,17 @@ function StaffCard({
                   className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800"
                 >
                   <span className="font-bold">
-                    {t(`team.weekdays.${hour.weekday}`)} · {hour.starts_at.slice(0, 5)}–
+                    {branches.find((branch) => branch.id === hour.branch_id)?.name ??
+                      t('team.unknownBranch')}{' '}
+                    · {t(`team.weekdays.${hour.weekday}`)} · {hour.starts_at.slice(0, 5)}–
                     {hour.ends_at.slice(0, 5)}
                   </span>
                   <button
                     type="button"
                     className="grid size-10 place-items-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950"
                     aria-label={t('team.removeHour')}
-                    disabled={!canManage || isSaving}
-                    title={!canManage ? disabledReason : t('team.removeHour')}
+                    disabled={!canEditHours || isSaving}
+                    title={!canEditHours ? disabledReason : t('team.removeHour')}
                     onClick={() => onHourDelete(hour.id)}
                   >
                     <Trash2 className="size-4" />
@@ -442,7 +465,9 @@ function StaffCard({
           </div>
           <form
             className="mt-4 grid gap-3 sm:grid-cols-2"
-            onSubmit={hourForm.handleSubmit(onHourSave)}
+            onSubmit={hourForm.handleSubmit((values) => {
+              if (canEditHours && !isSaving) onHourSave(values)
+            })}
           >
             <FormField label={t('team.branch')}>
               <select className="form-input-wrap w-full" {...hourForm.register('branchId')}>
@@ -482,14 +507,15 @@ function StaffCard({
             <button
               type="submit"
               className="button button-primary sm:col-span-2"
-              disabled={!canManage || isSaving || branches.length === 0}
-              title={!canManage ? disabledReason : undefined}
+              disabled={!canEditHours || isSaving || branches.length === 0}
+              title={!canEditHours ? disabledReason : undefined}
             >
               {t('team.saveHour')}
             </button>
           </form>
         </section>
       </div>
+      {invitation}
     </article>
   )
 }
