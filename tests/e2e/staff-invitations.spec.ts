@@ -8,7 +8,11 @@ const key = process.env.STAFF_E2E_SUPABASE_KEY
 
 test('owner invites an employee who can edit only their own schedule', async ({ browser }) => {
   test.skip(!url || !key, 'Requires the isolated Supabase integration environment')
-  if (!url || !key || new URL(url).origin !== 'http://127.0.0.1:54321') {
+  if (
+    !url ||
+    !key ||
+    !['http://127.0.0.1:54321', 'http://127.0.0.1:55421'].includes(new URL(url).origin)
+  ) {
     throw new Error('Staff fixtures require loopback Supabase')
   }
   const makeClient = () => createClient<Database>(url, key, { auth: { persistSession: false } })
