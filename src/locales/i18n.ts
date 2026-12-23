@@ -39,6 +39,8 @@ const resources = {
         loginKicker: 'Tekrar hoş geldiniz',
         registerTitle: 'İşletmeni oluşturmaya başla',
         loginTitle: 'Hesabına giriş yap',
+        customerLink: 'E-postayla şifresiz devam et',
+        customerLinkSent: 'E-postanı kontrol et ve gelen bağlantıyı bu tarayıcıda aç.',
         registerDescription: 'Kurulum birkaç dakika sürer.',
         loginDescription: 'Randevuların seni bekliyor.',
         configurationWarning:
@@ -546,6 +548,14 @@ const resources = {
         phone: 'Telefon',
         notes: 'Randevu notu',
         signInRequired: 'Rezervasyonu tamamlamak için doğrulanmış hesabınızla giriş yapın.',
+        emailLinkHint:
+          'Parola gerekmez. E-postanıza gelen bağlantıyı bu tarayıcıda açıp randevuyu onaylayın.',
+        emailLinkSend: 'Doğrulama bağlantısı gönder',
+        emailLinkSending: 'Bağlantı gönderiliyor…',
+        emailLinkSent:
+          'E-postanızı kontrol edin. Randevunuz, bağlantıyı açıp onaylayınca oluşturulur.',
+        emailLinkError:
+          'Bağlantı gönderilemedi. E-posta adresinizi kontrol edip bir süre sonra tekrar deneyin.',
         signIn: 'Giriş yap',
         contactInvalid: 'Geçerli ad ve e-posta bilgisi girip bir saat seçin.',
         invalidName: 'En az iki karakterden oluşan adınızı girin.',
@@ -616,6 +626,8 @@ const resources = {
         loginKicker: 'Welcome back',
         registerTitle: 'Start setting up your business',
         loginTitle: 'Sign in to your account',
+        customerLink: 'Continue by email without a password',
+        customerLinkSent: 'Check your email and open the link in this browser.',
         registerDescription: 'Setup takes only a few minutes.',
         loginDescription: 'Your appointments are waiting.',
         configurationWarning:
@@ -1113,6 +1125,14 @@ const resources = {
         phone: 'Phone',
         notes: 'Appointment note',
         signInRequired: 'Sign in with your verified account to complete the booking.',
+        emailLinkHint:
+          'No password needed. Open the email link in this browser to confirm your booking.',
+        emailLinkSend: 'Send verification link',
+        emailLinkSending: 'Sending link…',
+        emailLinkSent:
+          'Check your email. Your appointment will be created after you open the link and confirm.',
+        emailLinkError:
+          'The link could not be sent. Check your email address and try again shortly.',
         signIn: 'Sign in',
         contactInvalid: 'Enter a valid name and email, then select a time.',
         invalidName: 'Enter a name with at least two characters.',

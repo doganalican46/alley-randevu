@@ -7,6 +7,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { env } from '@/core/config/env'
 import { AppError } from '@/core/errors/app-error'
 import { useAuth } from '@/features/auth/auth-context'
+import { authRepository } from '@/features/auth/data/auth.repository'
+import { rememberCustomerReturn } from '@/features/auth/data/booking-return'
 import {
   createCustomerAppointment,
   getAvailability,
@@ -84,22 +86,33 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
   })
   const [formError, setFormError] = useState('')
   const [contactIssues, setContactIssues] = useState<{ name?: boolean; email?: boolean }>({})
-  const loginState = {
-    from: `/b/${business.slug}/book?${new URLSearchParams({
-      branch: branchId,
-      service: serviceId,
-      date,
-      start: selectedSlot?.startsAt ?? '',
-      staff: selectedSlot?.staffId ?? ''
-    })}`
-  }
+  const returnPath = `/b/${business.slug}/book?${new URLSearchParams({
+    branch: branchId,
+    service: serviceId,
+    date,
+    start: selectedSlot?.startsAt ?? '',
+    staff: selectedSlot?.staffId ?? ''
+  })}`
+  const bookingLink = useMutation({
+    mutationFn: ({ email, name }: BookingContact) => authRepository.sendBookingLink(email, name),
+    onError: () => setFormError(t('booking.emailLinkError')),
+    onSettled: () => {
+      submitting.current = false
+    }
+  })
 
   useEffect(() => setSelectedSlot(null), [branchId, date, serviceId, staffId])
   useEffect(() => setStaffId('any'), [branchId, date, serviceId])
   useEffect(() => {
-    if (user?.email)
-      setContact((previous) => ({ ...previous, email: previous.email || user.email || '' }))
-  }, [user?.email])
+    const email = user?.email
+    const name: unknown = user?.user_metadata.full_name
+    if (email)
+      setContact((previous) => ({
+        ...previous,
+        email,
+        name: previous.name || (typeof name === 'string' ? name : '')
+      }))
+  }, [user])
 
   const availabilityQuery = useQuery({
     queryKey: ['availability', business.slug, branchId, serviceId, date],
@@ -158,7 +171,8 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
         entry.startsAt === returnParams.get('start') && entry.staffId === returnParams.get('staff')
     )
     if (slot) setSelectedSlot(slot)
-  }, [availabilityError, availabilityLoading, branchId, date, returnParams, serviceId, slots])
+    else if (returnParams.get('start')) setFormError(t('booking.slotTaken'))
+  }, [availabilityError, availabilityLoading, branchId, date, returnParams, serviceId, slots, t])
   const slotStillAvailable = Boolean(
     selectedSlot &&
     slots.some(
@@ -224,8 +238,7 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
   })
 
   function submitBooking() {
-    if (submitting.current || business.isDemo) return
-    if (!user) return setFormError(t('booking.signInRequired'))
+    if (submitting.current || business.isDemo || bookingLink.isPending) return
     const result = bookingContactSchema.safeParse(contact)
     if (!selectedSlot || !slotStillAvailable || !result.success) {
       const keys = result.success ? [] : result.error.issues.map((issue) => issue.path[0])
@@ -235,6 +248,11 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
     setContactIssues({})
     setFormError('')
     submitting.current = true
+    if (!user) {
+      rememberCustomerReturn(returnPath)
+      bookingLink.mutate(result.data)
+      return
+    }
     bookingMutation.mutate()
   }
 
@@ -408,27 +426,28 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
 
             {!business.isDemo && selectedSlot && (
               <BookingSection icon={UserRound} title={t('booking.contactTitle')}>
-                {user ? (
-                  <>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <ContactInput
-                        label={t('booking.name')}
-                        value={contact.name}
-                        autoComplete="name"
-                        error={contactIssues.name ? t('booking.invalidName') : undefined}
-                        maxLength={120}
-                        onChange={(name) => setContact({ ...contact, name })}
-                      />
-                      <ContactInput
-                        label={t('booking.email')}
-                        type="email"
-                        autoComplete="email"
-                        error={contactIssues.email ? t('booking.invalidEmail') : undefined}
-                        maxLength={254}
-                        value={contact.email}
-                        onChange={(email) => setContact({ ...contact, email })}
-                      />
-                    </div>
+                <>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <ContactInput
+                      label={t('booking.name')}
+                      value={contact.name}
+                      autoComplete="name"
+                      error={contactIssues.name ? t('booking.invalidName') : undefined}
+                      maxLength={120}
+                      onChange={(name) => setContact({ ...contact, name })}
+                    />
+                    <ContactInput
+                      label={t('booking.email')}
+                      type="email"
+                      autoComplete="email"
+                      error={contactIssues.email ? t('booking.invalidEmail') : undefined}
+                      maxLength={254}
+                      value={contact.email}
+                      readOnly={Boolean(user?.email)}
+                      onChange={(email) => setContact({ ...contact, email })}
+                    />
+                  </div>
+                  {user ? (
                     <details className="mt-4">
                       <summary className="cursor-pointer font-semibold">
                         {t('booking.optionalContact')}
@@ -450,12 +469,12 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                         />
                       </div>
                     </details>
-                  </>
-                ) : (
-                  <p className="text-sm text-slate-600 dark:text-slate-300">
-                    {t('booking.signInRequired')}
-                  </p>
-                )}
+                  ) : (
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                      {t('booking.emailLinkHint')}
+                    </p>
+                  )}
+                </>
               </BookingSection>
             )}
           </div>
@@ -494,28 +513,26 @@ function BookingExperience({ business }: { business: PublicBusinessProfile }) {
                 {selectedService ? formatServicePrice(selectedService, i18n.language) : '—'}
               </span>
             </div>
-            {!business.isDemo && selectedSlot && !user && !isAuthLoading ? (
-              <Link
-                to="/login"
-                state={loginState}
-                className="button button-primary button-large mt-6 w-full"
-              >
-                {t('booking.signIn')}
-              </Link>
-            ) : (
-              <button
-                type="button"
-                className="button button-primary button-large mt-6 w-full"
-                disabled={
-                  business.isDemo ||
-                  !slotStillAvailable ||
-                  isAuthLoading ||
-                  bookingMutation.isPending
-                }
-                onClick={submitBooking}
-              >
-                {bookingMutation.isPending ? t('booking.creating') : t('booking.confirm')}
-              </button>
+            <button
+              type="button"
+              className="button button-primary button-large mt-6 w-full"
+              disabled={
+                business.isDemo ||
+                !slotStillAvailable ||
+                isAuthLoading ||
+                bookingMutation.isPending ||
+                bookingLink.isPending
+              }
+              onClick={submitBooking}
+            >
+              {business.isDemo || user
+                ? t(bookingMutation.isPending ? 'booking.creating' : 'booking.confirm')
+                : t(bookingLink.isPending ? 'booking.emailLinkSending' : 'booking.emailLinkSend')}
+            </button>
+            {!user && bookingLink.isSuccess && (
+              <p role="status" className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                {t('booking.emailLinkSent')}
+              </p>
             )}
             {!business.isDemo && !selectedSlot && (
               <p className="mt-3 text-center text-sm text-slate-600 dark:text-slate-300">
@@ -606,6 +623,7 @@ function ContactInput({
   autoComplete,
   error,
   maxLength,
+  readOnly = false,
   type = 'text'
 }: {
   label: string
@@ -615,6 +633,7 @@ function ContactInput({
   autoComplete?: string
   error?: string | undefined
   maxLength: number
+  readOnly?: boolean
 }) {
   return (
     <label>
@@ -626,6 +645,7 @@ function ContactInput({
           autoComplete={autoComplete}
           aria-invalid={Boolean(error)}
           maxLength={maxLength}
+          readOnly={readOnly}
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />

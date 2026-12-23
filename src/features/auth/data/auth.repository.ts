@@ -74,6 +74,18 @@ export const authRepository = {
     }
   },
 
+  async sendBookingLink(email: string, name?: string): Promise<void> {
+    const { error } = await requireClient().auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: Boolean(name),
+        ...(name ? { data: { full_name: name } } : {}),
+        emailRedirectTo: new URL('/auth/callback', env.appUrl).toString()
+      }
+    })
+    if (error) throw mapAuthError(error.message)
+  },
+
   async signOut(): Promise<void> {
     const client = requireClient()
     const { error } = await client.auth.signOut({ scope: 'local' })
