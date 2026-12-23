@@ -46,7 +46,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx supabase start
+      - name: Start isolated Supabase test stack
+        run: |
+          sed -i -E 's/\b5432([0-9])\b/5542\1/g' supabase/config.jsonc
+          npx supabase start -x studio,mailpit,imgproxy,postgres-meta,edge-runtime,logflare,vector
       - run: npm run supabase:test
       - name: Test employee invitation against local Supabase
         shell: bash
@@ -57,7 +60,7 @@ jobs:
           PUBLISHABLE_KEY=$(sed -n 's/^PUBLISHABLE_KEY="\([^"]*\)"$/\1/p' <<< "$supabase_env")
           export STAFF_E2E_SUPABASE_URL="$API_URL"
           export STAFF_E2E_SUPABASE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
-          test "$STAFF_E2E_SUPABASE_URL" = 'http://127.0.0.1:54321'
+          test "$STAFF_E2E_SUPABASE_URL" = 'http://127.0.0.1:55421'
           test -n "$STAFF_E2E_SUPABASE_KEY"
           export VITE_SUPABASE_URL="$STAFF_E2E_SUPABASE_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$STAFF_E2E_SUPABASE_KEY"
