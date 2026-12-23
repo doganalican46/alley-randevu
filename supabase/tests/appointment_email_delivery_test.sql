@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(12);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('ea100000-0000-0000-0000-000000000001', 'mail-owner@example.test', now()),
@@ -62,9 +62,12 @@ select is(private.process_appointment_email_queue('mail-customer@example.test'),
 select is((select attempts from public.notification_outbox
   where appointment_id='ea100000-0000-0000-0000-000000000005' and event_key='appointment_mail_cancelled'
     and status='sent'),1,'the delivery remains sent with one attempt');
-select ok(not has_function_privilege('authenticated','private.process_appointment_email_queue(text)','EXECUTE')
-  and not has_table_privilege('authenticated','net.http_request_queue','SELECT'),
-  'application roles cannot dispatch jobs or inspect queued credentials');
+set local role authenticated;
+select throws_ok($$select private.process_appointment_email_queue()$$, '42501', null,
+  'an application role cannot dispatch queued mail');
+select throws_ok($$select headers from net.http_request_queue$$, '42501', null,
+  'an application role cannot inspect queued credentials');
+reset role;
 
 select * from finish();
 rollback;
