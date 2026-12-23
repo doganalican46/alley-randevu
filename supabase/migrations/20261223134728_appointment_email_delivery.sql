@@ -1,15 +1,10 @@
 -- Transactional booking emails use their own event namespace. Legacy SMS and campaign rows
 -- stay outside this worker.
-create extension if not exists pg_net with schema extensions;
+create extension if not exists http with schema extensions;
 create extension if not exists pg_cron;
 create extension if not exists supabase_vault with schema vault;
 
--- pg_net briefly stores authorization headers before dispatching a request.
-revoke usage on schema net from public, anon, authenticated;
-revoke all on net.http_request_queue, net._http_response from public, anon, authenticated;
-
 alter table public.notification_outbox
-  add column email_request_id bigint,
   add column email_first_attempt_at timestamptz,
   add column email_attempted_at timestamptz,
   add column email_deliver_before timestamptz;
@@ -142,52 +137,59 @@ where a.status = 'CONFIRMED' and a.starts_at > now()
         (o.event_key = 'appointment_created' and o.payload->>'status' = 'CONFIRMED'))
   );
 
+create function private.send_appointment_email(job public.notification_outbox, resend_key text)
+returns integer language plpgsql set search_path = '' as $$
+declare
+  result integer;
+begin
+  perform set_config('http.curlopt_timeout_ms', '15000', true);
+  select response.status into result
+  from extensions.http(row(
+    'POST',
+    'https://api.resend.com/emails',
+    array[
+      extensions.http_header('Authorization', 'Bearer ' || resend_key),
+      extensions.http_header('Idempotency-Key', 'appointment-email/' || job.id::text)
+    ],
+    'application/json',
+    jsonb_build_object(
+      'from', 'Alley Randevu <randevu@doganalican46.dev>',
+      'to', jsonb_build_array(job.recipient),
+      'subject', job.payload->>'subject',
+      'text', job.payload->>'text'
+    )::text
+  )::extensions.http_request) response;
+  return result;
+exception when others then
+  -- Keep provider errors and credentials out of database logs and outbox rows.
+  return null;
+end;
+$$;
+revoke all on function private.send_appointment_email(public.notification_outbox,text)
+  from public, anon, authenticated;
+
 create function private.process_appointment_email_queue(test_recipient text default null)
 returns integer language plpgsql set search_path = '' as $$
 declare
   resend_key text;
   job public.notification_outbox%rowtype;
-  claimed integer := 0;
+  result integer;
+  claimed integer;
 begin
-  -- Serializes cron and a manual smoke run in the same database.
   if not pg_try_advisory_xact_lock(1276143301) then return 0; end if;
 
-  update public.notification_outbox o
-  set status = case
-      when r.status_code between 200 and 299 then 'sent'
-      when (r.status_code in (408, 409, 429) or r.status_code >= 500
-        or r.timed_out or r.error_msg is not null)
-        and o.attempts < 5 and o.email_first_attempt_at + interval '23 hours' > now()
-        and o.email_deliver_before > now() then 'pending'
-      else 'failed'
-    end::public.notification_delivery_status,
-    processed_at = case when r.status_code between 200 and 299 then now() end,
-    last_error = case when r.status_code between 200 and 299 then null
-      else coalesce('resend_http_' || r.status_code, 'resend_transport_error') end,
-    next_attempt_at = now() + make_interval(mins => greatest(2, o.attempts * 2)),
-    email_request_id = null
-  from net._http_response r
-  where o.status = 'processing' and o.email_deliver_before is not null
-    and o.email_request_id = r.id
-    and (test_recipient is null or o.recipient = lower(btrim(test_recipient)));
+  select decrypted_secret into resend_key from vault.decrypted_secrets
+  where name = 'appointment_resend_api_key';
+  if coalesce(resend_key, '') = '' then return 0; end if;
 
-  -- pg_net's response buffer is transient. When its outcome is unknown,
-  -- use the same provider idempotency key, and stop before that key expires.
   update public.notification_outbox o
-  set status = case when o.attempts < 5 and o.email_deliver_before > now()
-      and o.email_first_attempt_at + interval '23 hours' > now() then 'pending' else 'failed' end
+  set status = case when o.status = 'processing' then 'failed' else 'cancelled' end
       ::public.notification_delivery_status,
-    email_request_id = null, next_attempt_at = now(), last_error = 'resend_result_missing'
-  where o.status = 'processing' and o.email_deliver_before is not null
-    and o.email_attempted_at < now() - interval '3 minutes'
-    and not exists (select 1 from net.http_request_queue q where q.id = o.email_request_id)
-    and (test_recipient is null or o.recipient = lower(btrim(test_recipient)));
-
-  update public.notification_outbox o
-  set status = 'cancelled', processed_at = now(), last_error = 'expired_or_superseded'
-  where o.status = 'pending' and o.email_deliver_before is not null
+    processed_at = now(), last_error = 'expired_or_superseded'
+  where o.status in ('pending','processing') and o.email_deliver_before is not null
     and (
       o.email_deliver_before <= now()
+      or o.email_first_attempt_at + interval '23 hours' <= now()
       or not exists (
         select 1 from public.appointments a
         join auth.users u on u.id = a.customer_id
@@ -201,46 +203,49 @@ begin
     )
     and (test_recipient is null or o.recipient = lower(btrim(test_recipient)));
 
-  select decrypted_secret into resend_key from vault.decrypted_secrets
-  where name = 'appointment_resend_api_key';
-  if coalesce(resend_key, '') = '' then return 0; end if;
+  -- Only send a claim recorded by a previous committed scheduler run.
+  -- A failed transaction can retry with the same key within the persisted 23h window.
+  select * into job from public.notification_outbox o
+  where o.channel = 'email' and o.status = 'processing'
+    and o.email_deliver_before > now()
+    and o.email_first_attempt_at + interval '23 hours' > now()
+    and (test_recipient is null or o.recipient = lower(btrim(test_recipient)))
+  order by o.email_attempted_at, o.id
+  limit 1 for update skip locked;
 
-  for job in
-    select * from public.notification_outbox o
-    where o.channel = 'email' and o.status = 'pending' and o.email_deliver_before > now()
-      and o.next_attempt_at <= now()
-      and (o.email_first_attempt_at is null or o.email_first_attempt_at + interval '23 hours' > now())
-      and (o.email_first_attempt_at is not null or (
+  if found then
+    result := private.send_appointment_email(job, resend_key);
+    update public.notification_outbox o
+    set status = case
+      when result between 200 and 299 then 'sent'
+      when (result is null or result in (408,409,429) or result >= 500)
+        and o.attempts < 5 then 'pending'
+      else 'failed'
+    end::public.notification_delivery_status,
+      processed_at = case when result between 200 and 299 then now() end,
+      last_error = case when result between 200 and 299 then null
+        else coalesce('resend_http_' || result, 'resend_transport_error') end,
+      next_attempt_at = now() + make_interval(mins => greatest(2, o.attempts * 2))
+    where o.id = job.id;
+  end if;
+
+  update public.notification_outbox o
+  set status = 'processing', attempts = o.attempts + 1,
+    email_first_attempt_at = coalesce(o.email_first_attempt_at, now()),
+    email_attempted_at = now()
+  where o.id = (
+    select ready.id from public.notification_outbox ready
+    where ready.channel = 'email' and ready.status = 'pending' and ready.email_deliver_before > now()
+      and ready.next_attempt_at <= now() and ready.attempts < 5
+      and (ready.email_first_attempt_at is not null or (
         select count(*) from public.notification_outbox sent_today
         where sent_today.email_first_attempt_at >= (date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')
       ) < 80)
-      and (test_recipient is null or o.recipient = lower(btrim(test_recipient)))
-    order by o.next_attempt_at, o.id
+      and (test_recipient is null or ready.recipient = lower(btrim(test_recipient)))
+    order by ready.next_attempt_at, ready.id
     limit 1 for update skip locked
-  loop
-    update public.notification_outbox o
-    set status = 'processing', attempts = o.attempts + 1,
-      email_first_attempt_at = coalesce(o.email_first_attempt_at, now()),
-      email_attempted_at = now(),
-      email_request_id = net.http_post(
-        url := 'https://api.resend.com/emails',
-        headers := jsonb_build_object(
-          'Authorization', 'Bearer ' || resend_key,
-          'Content-Type', 'application/json',
-          'Idempotency-Key', 'appointment-email/' || job.id::text
-        ),
-        body := jsonb_build_object(
-          'from', 'Alley Randevu <randevu@doganalican46.dev>',
-          'to', jsonb_build_array(job.recipient),
-          'subject', job.payload->>'subject',
-          'text', job.payload->>'text'
-        ),
-        timeout_milliseconds := 15000
-      )
-    where o.id = job.id;
-    claimed := claimed + 1;
-  end loop;
-
+  );
+  get diagnostics claimed = row_count;
   return claimed;
 end;
 $$;

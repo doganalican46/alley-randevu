@@ -89,7 +89,7 @@ uygulanmaz; önce yeni bir projede doğrulanır.
 
 Randevu e-postaları Supabase Auth SMTP ayarından bağımsızdır. Resend'de doğrulanmış `doganalican46.dev` alan adına sınırlı **Sending access** anahtarını Supabase Vault'ta `appointment_resend_api_key` adıyla saklayın. Gönderen `randevu@doganalican46.dev` adresidir.
 
-Migration sonrasında, alıcısı test ekibine ait doğrulanmış bir hesapla dört olayı deneyin. İşleyiciyi SQL Editor'dan yalnızca test adresine sınırlı çağırın. Her çağrı en fazla bir e-posta başlatır ve önceki HTTP sonucunu işler.
+Migration sonrasında, alıcısı test ekibine ait doğrulanmış bir hesapla dört olayı deneyin. İşleyiciyi SQL Editor'dan yalnızca test adresine sınırlı çağırın. İlk çağrı bir gönderim kaydı ayırır. Sonraki çağrı ayrılmış kaydı Resend'e gönderir ve sıradaki e-postayı ayırır.
 
 ```sql
 select private.process_appointment_email_queue('test-address@example.com');

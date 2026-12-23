@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('ea100000-0000-0000-0000-000000000001', 'mail-owner@example.test', now()),
@@ -50,11 +50,13 @@ select is((select count(*) from public.notification_outbox
   where appointment_id='ea100000-0000-0000-0000-000000000005' and event_key='appointment_mail_cancelled'),
   1::bigint,'one cancellation was created');
 
-update public.notification_outbox set status='processing',email_request_id=-701,attempts=1,
-  email_first_attempt_at=now(),email_attempted_at=now()
-where appointment_id='ea100000-0000-0000-0000-000000000005' and event_key='appointment_mail_cancelled';
-insert into net._http_response (id,status_code,content) values (-701,200,'{"id":"test-provider-id"}');
+-- Replace the HTTP boundary inside this rollback-only test. No request leaves Supabase.
+select vault.create_secret('synthetic-test-value', 'appointment_resend_api_key');
+create or replace function private.send_appointment_email(job public.notification_outbox, resend_key text)
+returns integer language sql set search_path = '' as $$ select 200 $$;
 
+select is(private.process_appointment_email_queue('mail-customer@example.test'),1,
+  'first invocation records a durable delivery claim');
 select is(private.process_appointment_email_queue('mail-customer@example.test'),0,
   'the worker consumes a success without dispatching the job again');
 select is(private.process_appointment_email_queue('mail-customer@example.test'),0,
@@ -65,8 +67,8 @@ select is((select attempts from public.notification_outbox
 set local role authenticated;
 select throws_ok($$select private.process_appointment_email_queue()$$, '42501', null,
   'an application role cannot dispatch queued mail');
-select throws_ok($$select headers from net.http_request_queue$$, '42501', null,
-  'an application role cannot inspect queued credentials');
+select throws_ok($$select private.send_appointment_email(null, '')$$, '42501', null,
+  'an application role cannot call the Resend transport');
 reset role;
 
 select * from finish();
